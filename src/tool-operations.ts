@@ -466,8 +466,9 @@ export async function executeStatement(
   if (value.lastInsertId !== undefined && value.lastInsertId !== "0") {
     lines.push(`Last insert id: ${shown(value.lastInsertId)}`);
   }
-  if (value.returned) {
-    lines.push(`${count(value.returned, "row")} returned, not shown. Use query to read rows.`);
+  if (value.returned !== undefined) {
+    const hint = value.changes === 0 ? " Use query to read rows." : "";
+    lines.push(`${count(value.returned, "row")} returned, not shown.${hint}`);
   }
   return {
     content: [{ type: "text", text: lines.join("\n") }],

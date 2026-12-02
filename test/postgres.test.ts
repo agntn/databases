@@ -177,6 +177,11 @@ describe.skipIf(!postgresUrl)("the postgres provider", () => {
     expect(await db.execute(`SELECT id INTO ${SCHEMA}.copied FROM ${SCHEMA}.customers`)).toEqual({
       changes: 2,
     });
+    expect(
+      await db.execute(
+        `WITH gone AS (DELETE FROM ${SCHEMA}.copied WHERE id = 1 RETURNING id) SELECT id FROM gone`,
+      ),
+    ).toEqual({ changes: 1, returned: 1 });
     expect(await db.execute(`CREATE TABLE ${SCHEMA}.scratch (a int)`)).toEqual({ changes: 0 });
   });
 

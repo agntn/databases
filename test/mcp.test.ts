@@ -154,6 +154,30 @@ describe("databases MCP server", () => {
     expect(text(response)).toBe(
       `${fixture.path} (sqlite): 0 rows changed\n3 rows returned, not shown. Use query to read rows.`,
     );
+
+    const empty = await client.callTool({
+      name: "databases_execute",
+      arguments: { database: fixture.path, sql: "SELECT id FROM items WHERE 0" },
+    });
+    expect(text(empty)).toBe(
+      `${fixture.path} (sqlite): 0 rows changed\n0 rows returned, not shown. Use query to read rows.`,
+    );
+  });
+
+  it("leaves the query hint off a write that returns rows", async () => {
+    const writable = sqliteFixture();
+    try {
+      const client = await connectTestClient();
+      const response = await client.callTool({
+        name: "databases_execute",
+        arguments: { database: writable.path, sql: "DELETE FROM items RETURNING id" },
+      });
+      expect(text(response)).toBe(
+        `${writable.path} (sqlite): 3 rows changed\n3 rows returned, not shown.`,
+      );
+    } finally {
+      writable.dispose();
+    }
   });
 
   it("describes the schema and samples a table", async () => {
