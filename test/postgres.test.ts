@@ -164,10 +164,17 @@ describe.skipIf(!postgresUrl)("the postgres provider", () => {
     ).toBe("refused");
   });
 
-  it("refuses a read sent to execute and still runs a write that returns rows", async () => {
-    expect(await failure(db.execute(`SELECT id FROM ${SCHEMA}.customers`))).toBe("refused");
-    expect(await failure(db.execute("SHOW server_version"))).toBe("refused");
+  it("counts the rows a statement returns through execute", async () => {
+    expect(await db.execute(`SELECT id FROM ${SCHEMA}.customers`)).toEqual({
+      changes: 0,
+      returned: 2,
+    });
+    expect(await db.execute("SHOW server_version")).toEqual({ changes: 0, returned: 1 });
     expect(await db.execute(`UPDATE ${SCHEMA}.customers SET name = name RETURNING id`)).toEqual({
+      changes: 2,
+      returned: 2,
+    });
+    expect(await db.execute(`SELECT id INTO ${SCHEMA}.copied FROM ${SCHEMA}.customers`)).toEqual({
       changes: 2,
     });
     expect(await db.execute(`CREATE TABLE ${SCHEMA}.scratch (a int)`)).toEqual({ changes: 0 });

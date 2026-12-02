@@ -10,7 +10,7 @@
 
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { constants, DatabaseSync } from "node:sqlite";
+import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
 import { DatabasesError } from "./core/errors.ts";
 import {
   alreadyApplied,
@@ -18,7 +18,7 @@ import {
   MIGRATION_TABLE,
   recordMigration,
 } from "./core/migration-table.ts";
-import { guardReads, prepareOne, refuseRead } from "./core/policy.ts";
+import { guardReads, prepareOne } from "./core/policy.ts";
 import type { ChildAnswer, ChildJob, ChildResult, ChildStep } from "./core/sqlite-protocol.ts";
 import { columnsOf, readRaw } from "./core/sqlite-raw.ts";
 import { paramFromWire, toWire } from "./core/sqlite-wire.ts";
@@ -37,6 +37,28 @@ async function readInput(): Promise<string> {
 }
 
 /**
+ * Runs a statement that gives rows, counting them. `changes()` holds only on a fresh connection.
+ *
+ * @param db - Open connection.
+ * @param statement - The prepared statement.
+ * @param params - Its parameters.
+ * @returns {ChildResult} Changes, last insert id and the rows it returned.
+ */
+function runCounting(
+  db: DatabaseSync,
+  statement: StatementSync,
+  params: readonly (string | number | null)[],
+): ChildResult {
+  let returned = 0;
+  for (const _row of statement.iterate(...params)) returned += 1;
+  const meta = db.prepare("SELECT changes(), last_insert_rowid()");
+  meta.setReadBigInts(true);
+  meta.setReturnArrays(true);
+  const [changes, last] = meta.get() as unknown as readonly [bigint, bigint];
+  return { changes: Number(changes), lastInsertId: String(last), returned };
+}
+
+/**
  * Runs one step: reads its first rows, or runs it for its changes.
  *
  * @param db - Open connection.
@@ -50,7 +72,7 @@ function runStep(db: DatabaseSync, step: ChildStep, write: boolean): ChildResult
   /* SQLite has no boolean type; it stores true and false as 1 and 0. */
   const params = step.params.map((value) => (typeof value === "boolean" ? Number(value) : value));
   if (step.run) {
-    refuseRead(db, step.sql);
+    if (statement.columns().length > 0) return runCounting(db, statement, params);
     const outcome = statement.run(...params);
     return {
       changes: Number(outcome.changes),
@@ -116,7 +138,6 @@ function runCheck(job: Extract<ChildJob, { kind: "check" }>): ChildResult[] {
     }
     if (!job.write) guardReads(db);
     const statement = prepareOne(db, job.sql, job.write ? "write" : "read");
-    if (job.write) refuseRead(db, job.sql);
     return [{ columns: columnsOf(statement), rows: [], more: false, cut: false }];
   } finally {
     db.close();

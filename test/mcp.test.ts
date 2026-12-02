@@ -143,16 +143,16 @@ describe("databases MCP server", () => {
     }
   });
 
-  it("sends a read on execute back to query", async () => {
+  it("says how many rows execute returned without showing them", async () => {
     const client = await connectTestClient();
     const response = await client.callTool({
       name: "databases_execute",
       arguments: { database: fixture.path, sql: "SELECT id FROM items" },
     });
 
-    expect(response.isError).toBe(true);
+    expect(response.isError).not.toBe(true);
     expect(text(response)).toBe(
-      "databases_execute failed: Refused: the statement only reads, and execute shows no rows. Use query for a read [refused]",
+      `${fixture.path} (sqlite): 0 rows changed\n3 rows returned, not shown. Use query to read rows.`,
     );
   });
 

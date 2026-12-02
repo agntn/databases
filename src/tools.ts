@@ -179,7 +179,7 @@ export const executeTool = defineTool({
   name: "databases_execute",
   title: "Execute Statement",
   description:
-    "Run one statement that may change the database (INSERT, UPDATE, DELETE, DDL) and return how many rows it changed. A plain read is refused, use databases_query for it. Writes are enabled by default in this experimental package. In Postgres it runs in its own transaction. One statement per call.",
+    "Run one statement that may change the database (INSERT, UPDATE, DELETE, DDL) and return how many rows it changed. Rows a statement returns are counted, not shown, so read with databases_query. Writes are enabled by default in this experimental package. In Postgres it runs in its own transaction. One statement per call.",
   snippet:
     "Use databases_execute only to change data, and only when the user asked for the change.",
   guidelines: [

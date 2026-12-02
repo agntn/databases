@@ -9,7 +9,7 @@
  */
 
 import { constants, type DatabaseSync, type StatementSync } from "node:sqlite";
-import { DatabasesError, READ_IN_EXECUTE } from "./errors.ts";
+import { DatabasesError } from "./errors.ts";
 
 /** Pragmas that only read; a value after `=` or in parentheses is an argument, not a setting. */
 const READ_PRAGMAS = new Set([
@@ -112,26 +112,6 @@ function decide(action: number, first: string | null, second: string | null): nu
  */
 export function guardReads(db: DatabaseSync): void {
   db.setAuthorizer(decide);
-}
-
-/**
- * Refuses a statement the read guard allows. VACUUM passes, as it rewrites the file.
- *
- * @param db - Connection without the read guard.
- * @param sql - One statement, already through `prepareOne`.
- * @throws {DatabasesError} `refused` for a read.
- */
-export function refuseRead(db: DatabaseSync, sql: string): void {
-  if (firstWord(sql) === "VACUUM") return;
-  guardReads(db);
-  try {
-    db.prepare(sql);
-  } catch {
-    return;
-  } finally {
-    db.setAuthorizer(null);
-  }
-  throw new DatabasesError(READ_IN_EXECUTE, { code: "refused" });
 }
 
 /** What SQLite says when the authorizer denies an action. */

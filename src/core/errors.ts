@@ -4,7 +4,7 @@
  * - `config`: the database reference names nothing usable.
  * - `auth`: the engine or the API refused the credentials.
  * - `connection`: the database could not be reached.
- * - `refused`: a write sent to a read, a read sent to `execute`, or more than one statement.
+ * - `refused`: the statement would write, or is more than one statement, and was never sent.
  * - `query`: the engine rejected or failed the statement.
  * - `timeout`: the statement ran past its deadline and was cancelled.
  * - `unsupported`: the provider has no such operation.
@@ -17,10 +17,6 @@ export type DatabasesErrorCode =
   | "query"
   | "timeout"
   | "unsupported";
-
-/** A read sent to `execute`, which would drop its rows. */
-export const READ_IN_EXECUTE =
-  "Refused: the statement only reads, and execute shows no rows. Use query for a read";
 
 export interface DatabasesErrorOptions extends ErrorOptions {
   /** What went wrong. */
