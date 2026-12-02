@@ -143,6 +143,19 @@ describe("databases MCP server", () => {
     }
   });
 
+  it("sends a read on execute back to query", async () => {
+    const client = await connectTestClient();
+    const response = await client.callTool({
+      name: "databases_execute",
+      arguments: { database: fixture.path, sql: "SELECT id FROM items" },
+    });
+
+    expect(response.isError).toBe(true);
+    expect(text(response)).toBe(
+      "databases_execute failed: Refused: the statement only reads, and execute shows no rows. Use query for a read [refused]",
+    );
+  });
+
   it("describes the schema and samples a table", async () => {
     const client = await connectTestClient();
 

@@ -194,6 +194,14 @@ describe("the d1 provider", () => {
     );
   });
 
+  it("refuses a read sent to execute before sending it", async () => {
+    const db = await open(`d1:${DATABASE}`);
+    expect(
+      await failure(db.execute("SELECT key FROM lessons WHERE key = ?", { params: ["a"] })),
+    ).toBe("refused");
+    expect(sent.some((request) => request.sql?.startsWith("SELECT key"))).toBe(false);
+  });
+
   it("passes D1's own error on as a query error", async () => {
     const db = await open(`d1:${DATABASE}`);
     let caught: unknown;

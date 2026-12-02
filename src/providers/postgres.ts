@@ -7,7 +7,7 @@
  */
 
 import postgres from "postgres";
-import { DatabasesError, type DatabasesErrorCode } from "../core/errors.ts";
+import { DatabasesError, READ_IN_EXECUTE, type DatabasesErrorCode } from "../core/errors.ts";
 import { CONNECT_TIMEOUT_MS, STATEMENT_TIMEOUT_MS } from "../core/limits.ts";
 import {
   checkStatement,
@@ -51,7 +51,7 @@ import { fitRows, toCell, type CellBudget } from "../core/values.ts";
 
 type Sql = postgres.Sql;
 /** What the work inside a transaction may do with it: send statements. */
-type Transaction = Readonly<Pick<postgres.TransactionSql, "unsafe">>;
+type Transaction = Readonly<Pick<postgres.TransactionSql, "unsafe" | "savepoint">>;
 type Row = readonly unknown[];
 
 const KINDS: Record<string, RelationKind> = {
@@ -208,6 +208,16 @@ function bind(params: readonly Param[]): postgres.ParameterOrJSON<never>[] {
 function isTransactionCommand(error: unknown): boolean {
   if (typeof error !== "object" || error === null || !("code" in error)) return false;
   return error.code === "0A000" && "routine" in error && error.routine === "exec_stmt_dynexecute";
+}
+
+/**
+ * Whether a read-only transaction refused a write.
+ *
+ * @param error - What the driver threw.
+ * @returns {boolean} `true` for SQLSTATE 25006.
+ */
+function isReadOnlyRefusal(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "25006";
 }
 
 export class Postgres extends Provider {
@@ -430,11 +440,34 @@ export class Postgres extends Provider {
     return this.#transaction(
       false,
       async (tx) => {
+        await this.#refuseRead(tx, sql, params);
         const result = await tx.unsafe(sql, bind(params), EXTENDED);
-        return { changes: result.count };
+        return { changes: result.count ?? 0 };
       },
       options.signal,
     );
+  }
+
+  /**
+   * Refuses a statement that reads cleanly in a read-only savepoint.
+   *
+   * @param tx - Open transaction.
+   * @param sql - The statement.
+   * @param params - Parameters.
+   * @throws {DatabasesError} `refused` for a read.
+   */
+  async #refuseRead(tx: Transaction, sql: string, params: readonly Param[]): Promise<void> {
+    const described = await tx.unsafe(sql, bind(params), EXTENDED).describe();
+    if ((described.columns ?? []).length === 0) return;
+    try {
+      await tx.savepoint(async (savepoint) => {
+        await savepoint.unsafe("SET LOCAL transaction_read_only = on", [], EXTENDED);
+        for await (const _first of savepoint.unsafe(sql, bind(params), EXTENDED).cursor(1)) break;
+        throw new DatabasesError(READ_IN_EXECUTE, { code: "refused", provider: Postgres.key });
+      });
+    } catch (error) {
+      if (!isReadOnlyRefusal(error)) throw error;
+    }
   }
 
   override async appliedMigrations(options: MigrateOptions = {}): Promise<AppliedMigration[]> {

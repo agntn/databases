@@ -18,7 +18,7 @@ import {
   MIGRATION_TABLE,
   recordMigration,
 } from "./core/migration-table.ts";
-import { guardReads, prepareOne } from "./core/policy.ts";
+import { guardReads, prepareOne, refuseRead } from "./core/policy.ts";
 import type { ChildAnswer, ChildJob, ChildResult, ChildStep } from "./core/sqlite-protocol.ts";
 import { columnsOf, readRaw } from "./core/sqlite-raw.ts";
 import { paramFromWire, toWire } from "./core/sqlite-wire.ts";
@@ -50,6 +50,7 @@ function runStep(db: DatabaseSync, step: ChildStep, write: boolean): ChildResult
   /* SQLite has no boolean type; it stores true and false as 1 and 0. */
   const params = step.params.map((value) => (typeof value === "boolean" ? Number(value) : value));
   if (step.run) {
+    refuseRead(db, step.sql);
     const outcome = statement.run(...params);
     return {
       changes: Number(outcome.changes),
@@ -115,6 +116,7 @@ function runCheck(job: Extract<ChildJob, { kind: "check" }>): ChildResult[] {
     }
     if (!job.write) guardReads(db);
     const statement = prepareOne(db, job.sql, job.write ? "write" : "read");
+    if (job.write) refuseRead(db, job.sql);
     return [{ columns: columnsOf(statement), rows: [], more: false, cut: false }];
   } finally {
     db.close();

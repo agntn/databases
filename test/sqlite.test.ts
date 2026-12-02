@@ -147,6 +147,22 @@ describe("the sqlite provider", () => {
     }
   });
 
+  it("refuses a read sent to execute instead of reporting no changes", async () => {
+    const writable = sqliteFixture();
+    try {
+      const target = await open(`sqlite:${writable.path}`);
+      expect(await failure(target.execute("SELECT id FROM items"))).toBe("refused");
+      expect(await failure(target.execute("PRAGMA user_version"))).toBe("refused");
+      expect(await target.execute("UPDATE items SET big = 1 RETURNING id")).toMatchObject({
+        changes: 3,
+      });
+      expect(await target.execute("PRAGMA user_version = 7")).toMatchObject({ changes: 0 });
+      expect(readDirect(writable.path, "PRAGMA user_version")).toEqual([{ user_version: 7 }]);
+    } finally {
+      writable.dispose();
+    }
+  });
+
   it("refuses a file that isn't there instead of creating it", async () => {
     const missing = await open("/nonexistent/dir/none.db");
     expect(await failure(missing.query("SELECT 1"))).toBe("config");
