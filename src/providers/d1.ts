@@ -71,8 +71,22 @@ interface Envelope<T> {
 }
 
 interface RawResult {
-  readonly results?: { readonly columns?: readonly string[]; readonly rows?: readonly unknown[][] };
+  readonly results?: {
+    readonly columns?: readonly string[];
+    readonly rows?: readonly (readonly unknown[])[];
+  };
   readonly meta?: { readonly changes?: number; readonly last_row_id?: number };
+}
+
+/**
+ * The rows a statement sent to execute gave back, for a statement that has result columns.
+ *
+ * @param result - What D1 answered.
+ * @returns {{ returned?: number }} The count, or nothing for a statement without columns.
+ */
+function returnedOf(result: RawResult): { returned?: number } {
+  const columns = result.results?.columns ?? [];
+  return columns.length > 0 ? { returned: result.results?.rows?.length ?? 0 } : {};
 }
 
 interface Session {
@@ -398,6 +412,7 @@ export class D1 extends Provider {
     return {
       changes: result.meta?.changes ?? 0,
       ...(result.meta?.last_row_id ? { lastInsertId: String(result.meta.last_row_id) } : {}),
+      ...returnedOf(result),
     };
   }
 

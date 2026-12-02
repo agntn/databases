@@ -194,6 +194,14 @@ describe("the d1 provider", () => {
     );
   });
 
+  it("counts the rows a statement returns through execute", async () => {
+    const db = await open(`d1:${DATABASE}`);
+    expect(await db.execute("SELECT key FROM lessons WHERE key = ?", { params: ["a"] })).toEqual({
+      changes: 0,
+      returned: 3,
+    });
+  });
+
   it("passes D1's own error on as a query error", async () => {
     const db = await open(`d1:${DATABASE}`);
     let caught: unknown;

@@ -58,7 +58,7 @@ export type ChildResult =
       readonly more: boolean;
       readonly cut: boolean;
     }
-  | { readonly changes: number; readonly lastInsertId: string }
+  | { readonly changes: number; readonly lastInsertId: string; readonly returned?: number }
   | {
       /** `false` when the table already had it, so nothing ran. */
       readonly applied: boolean;

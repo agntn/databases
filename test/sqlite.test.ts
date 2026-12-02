@@ -147,6 +147,31 @@ describe("the sqlite provider", () => {
     }
   });
 
+  it("counts the rows a statement returns through execute", async () => {
+    const writable = sqliteFixture();
+    try {
+      const target = await open(`sqlite:${writable.path}`);
+      expect(await target.execute("SELECT id FROM items")).toMatchObject({
+        changes: 0,
+        returned: 3,
+      });
+      expect(await target.execute("PRAGMA synchronous")).toMatchObject({ returned: 1 });
+      expect(await target.execute("EXPLAIN UPDATE items SET big = 1")).toMatchObject({
+        changes: 0,
+      });
+      expect(await target.execute("UPDATE items SET big = 1 RETURNING id")).toMatchObject({
+        changes: 3,
+        returned: 3,
+      });
+      expect(readDirect(writable.path, "SELECT count(*) AS n FROM items WHERE big = 1")).toEqual([
+        { n: 3 },
+      ]);
+      expect(await target.execute("DELETE FROM items WHERE id = 1")).not.toHaveProperty("returned");
+    } finally {
+      writable.dispose();
+    }
+  });
+
   it("refuses a file that isn't there instead of creating it", async () => {
     const missing = await open("/nonexistent/dir/none.db");
     expect(await failure(missing.query("SELECT 1"))).toBe("config");

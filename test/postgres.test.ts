@@ -164,6 +164,27 @@ describe.skipIf(!postgresUrl)("the postgres provider", () => {
     ).toBe("refused");
   });
 
+  it("counts the rows a statement returns through execute", async () => {
+    expect(await db.execute(`SELECT id FROM ${SCHEMA}.customers`)).toEqual({
+      changes: 0,
+      returned: 2,
+    });
+    expect(await db.execute("SHOW server_version")).toEqual({ changes: 0, returned: 1 });
+    expect(await db.execute(`UPDATE ${SCHEMA}.customers SET name = name RETURNING id`)).toEqual({
+      changes: 2,
+      returned: 2,
+    });
+    expect(await db.execute(`SELECT id INTO ${SCHEMA}.copied FROM ${SCHEMA}.customers`)).toEqual({
+      changes: 2,
+    });
+    expect(
+      await db.execute(
+        `WITH gone AS (DELETE FROM ${SCHEMA}.copied WHERE id = 1 RETURNING id) SELECT id FROM gone`,
+      ),
+    ).toEqual({ changes: 1, returned: 1 });
+    expect(await db.execute(`CREATE TABLE ${SCHEMA}.scratch (a int)`)).toEqual({ changes: 0 });
+  });
+
   it("hides the password when the database can't be reached", async () => {
     const parsed = new URL(url);
     parsed.port = "1";

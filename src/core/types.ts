@@ -62,6 +62,8 @@ export interface ExecuteResult {
   readonly changes: number;
   /** Row id of the last insert, where the engine reports one. */
   readonly lastInsertId?: string;
+  /** Rows the statement returned and execute doesn't show, left out when none. */
+  readonly returned?: number;
 }
 
 export type RelationKind =

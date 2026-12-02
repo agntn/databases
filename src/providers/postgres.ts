@@ -109,6 +109,10 @@ const LEDGER = `SELECT format('%I.%I', n.nspname, c.relname)
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.oid = to_regclass('${MIGRATION_TABLE}')`;
 
+/** Rows written in this transaction, the count a SELECT tag doesn't give. */
+const WRITTEN =
+  "SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0) FROM pg_stat_xact_user_tables";
+
 const TYPE_NAMES = `SELECT oid::int, format_type(oid, NULL) FROM pg_type WHERE oid = ANY ($1::oid[])`;
 
 /**
@@ -430,11 +434,35 @@ export class Postgres extends Provider {
     return this.#transaction(
       false,
       async (tx) => {
-        const result = await tx.unsafe(sql, bind(params), EXTENDED);
-        return { changes: result.count };
+        const before = await this.#written(tx);
+        let returned = 0;
+        const result = await tx
+          .unsafe(sql, bind(params), EXTENDED)
+          .values()
+          .forEach(() => {
+            returned += 1;
+          });
+        const gives = (result.columns ?? []).length > 0;
+        /* A SELECT tags its row count, not its writes, which a CTE can still make. */
+        const changes =
+          gives && result.command === "SELECT"
+            ? (await this.#written(tx)) - before
+            : (result.count ?? 0);
+        return { changes, ...(gives ? { returned } : {}) };
       },
       options.signal,
     );
+  }
+
+  /**
+   * Rows this transaction has inserted, updated or deleted so far.
+   *
+   * @param tx - Open transaction.
+   * @returns {Promise<number>} The running total.
+   */
+  async #written(tx: Transaction): Promise<number> {
+    const [row] = await this.#rows(tx, WRITTEN);
+    return Number(row?.[0] ?? 0);
   }
 
   override async appliedMigrations(options: MigrateOptions = {}): Promise<AppliedMigration[]> {
