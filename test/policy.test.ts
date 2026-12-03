@@ -40,6 +40,9 @@ describe("the SQLite read guard", () => {
     "PRAGMA user_version",
     "PRAGMA journal_mode",
     "PRAGMA integrity_check",
+    "PRAGMA synchronous",
+    "PRAGMA data_version",
+    "PRAGMA main.busy_timeout",
     "SELECT * FROM f WHERE f MATCH 'x'",
     "EXPLAIN QUERY PLAN SELECT * FROM t",
     "SELECT 1;",
@@ -66,6 +69,12 @@ describe("the SQLite read guard", () => {
     "PRAGMA journal_mode = wal",
     "PRAGMA writable_schema = 1",
     "PRAGMA foreign_keys = off",
+    "PRAGMA synchronous = OFF",
+    "PRAGMA busy_timeout(5000)",
+    "PRAGMA optimize",
+    "PRAGMA wal_checkpoint",
+    "PRAGMA incremental_vacuum",
+    "PRAGMA shrink_memory",
     "BEGIN",
     "SAVEPOINT s",
     "VACUUM",
@@ -88,6 +97,21 @@ describe("the SQLite read guard", () => {
     "SELECT ';'; DELETE FROM t",
   ])("refuses a second statement in %j", (sql) => {
     expect(verdict(sql)).toBe("refused");
+  });
+
+  it("reads every bare pragma but the ones that act anyway", () => {
+    const acting = [
+      "case_sensitive_like",
+      "incremental_vacuum",
+      "optimize",
+      "shrink_memory",
+      "wal_checkpoint",
+    ];
+    const names = new DatabaseSync(":memory:").prepare("PRAGMA pragma_list").all();
+    const refused = names
+      .map((row) => String(row.name))
+      .filter((name) => verdict(`PRAGMA ${name}`) !== "ok");
+    expect(refused).toEqual(acting);
   });
 
   it("reports SQL the engine can't read as a query error", () => {
