@@ -69,7 +69,6 @@ export default async function databasesExtension(pi: ExtensionAPI): Promise<void
   pi.setLabel("Databases");
   const { databasesTools } = await loadTools();
   registerOmpTools(pi, databasesTools, {
-    Text: pi.pi.Text,
     renderers: {
       databases_schema_get: { describeCall: describeStatement },
       databases_table_sample: { describeCall: describeStatement, describeResult: describeRows },

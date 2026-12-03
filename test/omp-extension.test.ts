@@ -9,11 +9,7 @@ vi.mock("@oh-my-pi/pi-coding-agent/tui", () => {
 
 import databasesExtension from "../extensions/omp/databases.ts";
 import { databasesTools, queryTool } from "../src/tools.ts";
-import {
-  ompTestTheme as theme,
-  ompToolContext,
-  registerOmpExtension,
-} from "./fixtures/omp-host.ts";
+import { ompTestThemes, ompToolContext, registerOmpExtension } from "./fixtures/omp-host.ts";
 import { sqliteFixture } from "./helpers.ts";
 
 const CONTROL_BYTES = /\p{Cc}/u;
@@ -27,8 +23,17 @@ async function tool(name: string): Promise<ToolDefinition> {
   return (await registerOmpExtension(databasesExtension)).tool(name);
 }
 
-function renderedText(component: unknown): string {
-  return (component as { text: string }).text;
+/** Wide enough that no line in these tests wraps. */
+const WIDTH = 200;
+
+/**
+ * The rows OMP reads from a renderer, joined the way they stack on screen.
+ *
+ * @param component - What the renderer returned.
+ * @returns {string} One row per line.
+ */
+function rendered(component: unknown): string {
+  return (component as { render: (width: number) => readonly string[] }).render(WIDTH).join("\n");
 }
 
 describe("omp databases extension", () => {
@@ -55,30 +60,33 @@ describe("omp databases extension", () => {
     expect(await outcome({ database: fixture.path })).toBe("invalid");
   });
 
-  it("draws the database and the start of the statement", async () => {
-    const query = await tool("databases_query");
+  it.each(Object.entries(ompTestThemes))(
+    "draws the database and the start of the statement on %s",
+    async (_host, theme) => {
+      const query = await tool("databases_query");
 
-    const text = renderedText(
-      query.renderCall?.(
-        { database: "shop", sql: `SELECT\n  *\nFROM ${"t".repeat(100)}` },
-        { expanded: false, isPartial: false },
-        theme,
-      ),
-    );
+      const text = rendered(
+        query.renderCall?.(
+          { database: "shop", sql: `SELECT\n  *\nFROM ${"t".repeat(100)}` },
+          { expanded: false, isPartial: false },
+          theme,
+        ),
+      );
 
-    expect(text).toBe(
-      `success:status.done accent(Query Database): muted(shop SELECT * FROM ${"t".repeat(46)}…)`,
-    );
-  });
+      expect(text).toBe(
+        `success(status.done) accent(Query Database): muted(shop SELECT * FROM ${"t".repeat(46)}…)`,
+      );
+    },
+  );
 
   it("sanitizes model arguments in renderCall", async () => {
     const query = await tool("databases_query");
 
-    const text = renderedText(
+    const text = rendered(
       query.renderCall?.(
         { database: "\u001B]0;evil\u0007shop\u202E", sql: "SELECT 1" },
         { expanded: false, isPartial: false },
-        theme,
+        ompTestThemes["OMP 19.2"],
       ),
     );
 
@@ -86,17 +94,20 @@ describe("omp databases extension", () => {
     expect(text).not.toContain("\u202E");
   });
 
-  it("counts rows in renderResult", async () => {
-    const query = await tool("databases_query");
-    const result = {
-      content: [{ type: "text" as const, text: "ok" }],
-      details: { rows: [[1], [2]], more: true },
-    };
+  it.each(Object.entries(ompTestThemes))(
+    "counts rows in renderResult on %s",
+    async (_host, theme) => {
+      const query = await tool("databases_query");
+      const result = {
+        content: [{ type: "text" as const, text: "ok" }],
+        details: { rows: [[1], [2]], more: true },
+      };
 
-    expect(
-      renderedText(query.renderResult?.(result, { expanded: false, isPartial: false }, theme)),
-    ).toBe(
-      "success:status.done accent(Query Database) accent([read]) dim(2 rows | more)\ntoolOutput(ok)",
-    );
-  });
+      expect(
+        rendered(query.renderResult?.(result, { expanded: false, isPartial: false }, theme)),
+      ).toBe(
+        "success(status.done) accent(Query Database) accent([read]) dim(2 rows | more)\ntoolOutput(ok)",
+      );
+    },
+  );
 });

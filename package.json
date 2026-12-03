@@ -85,7 +85,7 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=0.87.1 <2",
-    "@oh-my-pi/pi-coding-agent": ">=18.4.2 <19",
+    "@oh-my-pi/pi-coding-agent": ">=18.4.2 <20",
     "ai": ">=7.0.0"
   },
   "peerDependenciesMeta": {
@@ -102,7 +102,7 @@
   "engines": {
     "node": ">=26.1"
   },
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.26.0",
   "omp": {
     "extensions": [
       "./extensions/omp/databases.ts"
