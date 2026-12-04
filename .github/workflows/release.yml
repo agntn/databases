@@ -78,7 +78,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -98,7 +98,7 @@ jobs:
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
-          node-version: v26.13.1
+          node-version: 26.14.0
           run-install: |
             - cwd: .
               args: ['--frozen-lockfile']
@@ -123,7 +123,7 @@ jobs:
       # uppt installs through corepack, which Node 26 no longer ships, and the package needs Node 26.
       - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
-          node-version: v26.13.1
+          node-version: 26.14.0
           run-install: |
             - cwd: .
               args: ['--frozen-lockfile', '--ignore-scripts']
