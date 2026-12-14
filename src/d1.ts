@@ -60,7 +60,7 @@ export function createD1<Statement extends D1Statement<Statement>>(binding: {
     async all<T>(sql: string, params?: readonly unknown[]) {
       return (await prepare(sql, params).all<T>()).results;
     },
-    first<T>(sql: string, params?: readonly unknown[]) {
+    async first<T>(sql: string, params?: readonly unknown[]) {
       return prepare(sql, params).first<T>();
     },
   };

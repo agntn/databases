@@ -45,6 +45,14 @@ it("keeps each client on its own database", async () => {
   expect(await right.prepare("SELECT id FROM items", []).first()).toEqual({ id: 2 });
 });
 
+it("rejects both reads when preparing the statement fails", async () => {
+  using db = new DatabaseSync(":memory:");
+  const d1 = client(db);
+  const sql = "SELECT * FROM missing";
+  await expect(d1.first(sql)).rejects.toThrow("no such table");
+  await expect(d1.all(sql)).rejects.toThrow("no such table");
+});
+
 it("returns whole documents past the last preview row", async () => {
   using db = new DatabaseSync(":memory:");
   const d1 = client(db);
