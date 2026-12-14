@@ -1,5 +1,5 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
-import { expect, it } from "vite-plus/test";
+import { expect, expectTypeOf, it } from "vite-plus/test";
 import { createD1 } from "../src/d1.ts";
 
 class Statement {
@@ -32,6 +32,38 @@ it("binds values in order without putting them in the SQL", async () => {
   using db = new DatabaseSync(":memory:");
   const statement = client(db).prepare("SELECT ? AS name, ? AS id", ["O'Neil", 0]);
   expect(await statement.first()).toEqual({ name: "O'Neil", id: 0 });
+});
+
+it("keeps each batch result with its own parameters, rows and metadata", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE tracks (id INTEGER PRIMARY KEY, title TEXT UNIQUE)");
+  const calls: number[] = [];
+  const d1 = createD1({
+    prepare: (sql) => new Statement(db.prepare(sql)),
+    async batch(statements: readonly Statement[]) {
+      calls.push(statements.length);
+      const results = [];
+      for (const statement of statements) {
+        const { results: rows } = await statement.all();
+        results.push({ results: rows, meta: db.prepare("SELECT changes() AS n").get() });
+      }
+      return results;
+    },
+  });
+  expect(await d1.batch([])).toEqual([]);
+  const [insert, update] = await d1.batch([
+    d1.prepare<{ id: number }>("INSERT INTO tracks (title) VALUES (?) RETURNING id", ["Demo"]),
+    d1.prepare<{ title: string }>("UPDATE tracks SET title = ? WHERE id = ? RETURNING title", [
+      "Live",
+      1,
+    ]),
+  ]);
+  expectTypeOf(insert.results).toEqualTypeOf<{ id: number }[]>();
+  expectTypeOf(update.results).toEqualTypeOf<{ title: string }[]>();
+  expect(insert.results).toEqual([{ id: 1 }]);
+  expect(update.results).toEqual([{ title: "Live" }]);
+  expect(update.meta).toEqual({ n: 1 });
+  expect(calls).toEqual([2]);
 });
 
 it("keeps each client on its own database", async () => {
