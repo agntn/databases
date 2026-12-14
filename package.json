@@ -41,6 +41,10 @@
       "types": "./dist/ai.d.mts",
       "import": "./dist/ai.mjs"
     },
+    "./d1": {
+      "types": "./dist/d1.d.mts",
+      "import": "./dist/d1.mjs"
+    },
     "./mcp": {
       "types": "./dist/mcp.d.mts",
       "import": "./dist/mcp.mjs"
