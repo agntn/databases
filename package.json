@@ -85,7 +85,8 @@
     "obuild": "catalog:dev",
     "typescript": "catalog:dev",
     "vite": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "wrangler": "catalog:dev"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=0.87.1 <2",

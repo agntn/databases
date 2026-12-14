@@ -113,7 +113,7 @@ console.log(orders.columns.map((column) => `${column.name} ${column.type}`));
 
 Import `read` from `@agntn/databases/sqlite` to read SQLite rows with whole values. It returns `columns`, `rows`, and `more`.
 
-In a Worker, import `createD1` from `@agntn/databases/d1` and pass it `env.DB`. Use `first<T>()` for one row or `all<T>()` for the whole result. The binding can write, unlike the read tools.
+In a Worker, import `createD1` from `@agntn/databases/d1` and pass it `env.DB`. Use `first<T>()` for one row or `all<T>()` for the whole result. Need two writes or neither? Pass both prepared statements to `batch()`.
 
 [Library](https://databases.agntn.dev/guide/library) · [Migrations](https://databases.agntn.dev/guide/migrations) · [Connections](https://databases.agntn.dev/guide/connections) · [Read-only](https://databases.agntn.dev/guide/read-only)
 
