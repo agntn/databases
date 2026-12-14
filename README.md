@@ -9,7 +9,7 @@
 
 ## Why?
 
-Postgres wants a URL and a role. D1 wants a Cloudflare token and a REST call. Handing an agent a psql shell and hoping it only types SELECT is a bad plan. Here the engine itself refuses the write, before anything is written.
+Postgres wants a URL and a role. The D1 provider wants a Cloudflare token and a REST call. Handing an agent a psql shell and hoping it only types SELECT is a bad plan. Here the engine itself refuses the write, before anything is written.
 
 Docs: [databases.agntn.dev](https://databases.agntn.dev).
 
@@ -112,6 +112,8 @@ console.log(orders.columns.map((column) => `${column.name} ${column.type}`));
 `open()` gives you a provider. You can also call `tables()`, `sample()`, `explain()` and `execute()`. Errors are `DatabasesError` instances with a code. The codes are `config`, `auth`, `connection`, `refused`, `query`, `timeout` and `unsupported`.
 
 Import `read` from `@agntn/databases/sqlite` to read SQLite rows with whole values. It returns `columns`, `rows`, and `more`.
+
+In a Worker, import `createD1` from `@agntn/databases/d1` and pass it `env.DB`. The binding can write, unlike the read tools.
 
 [Library](https://databases.agntn.dev/guide/library) · [Migrations](https://databases.agntn.dev/guide/migrations) · [Connections](https://databases.agntn.dev/guide/connections) · [Read-only](https://databases.agntn.dev/guide/read-only)
 
