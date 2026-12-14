@@ -78,7 +78,7 @@ export function parseReference(reference: string, env: Environment = process.env
     throw new DatabasesError(
       `No connection named ${JSON.stringify(trimmed)}: ${variable} is not set. ${
         known.length > 0 ? `Configured: ${known.join(", ")}` : "No connection is configured"
-      }`,
+      }. ${FORMS}`,
       { code: "config" },
     );
   }

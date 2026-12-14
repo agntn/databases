@@ -52,13 +52,15 @@ describe("parseReference", () => {
     expect(parseReference("SHOP_PROD", env).name).toBe("shop_prod");
   });
 
-  it("names the missing variable and the configured connections", () => {
+  it("shows how to reach D1 when the connection name is unknown", () => {
     const env = { DATABASES_MAIN_URL: "sqlite:/tmp/m.db" };
 
     expect(() => parseReference("other", env)).toThrow(
-      'No connection named "other": DATABASES_OTHER_URL is not set. Configured: main',
+      /No connection named "other": DATABASES_OTHER_URL is not set\. Configured: main\..*d1:<database>/u,
     );
-    expect(() => parseReference("other", {})).toThrow("No connection is configured");
+    expect(() => parseReference("my-d1-db", {})).toThrow(
+      /No connection is configured\..*d1:<database>/u,
+    );
   });
 
   it.each(["", "  ", "mysql://h/db", "a b", "d1:", "d1:a/b", "sqlite:", "sqlite::memory:"])(
