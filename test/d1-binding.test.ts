@@ -1,5 +1,9 @@
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { expect, expectTypeOf, it } from "vite-plus/test";
+import { getPlatformProxy } from "wrangler";
 import { createD1 } from "../src/d1.ts";
 
 class Statement {
@@ -34,36 +38,54 @@ it("binds values in order without putting them in the SQL", async () => {
   expect(await statement.first()).toEqual({ name: "O'Neil", id: 0 });
 });
 
-it("keeps each batch result with its own parameters, rows and metadata", async () => {
-  using db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE tracks (id INTEGER PRIMARY KEY, title TEXT UNIQUE)");
-  const calls: number[] = [];
-  const d1 = createD1({
-    prepare: (sql) => new Statement(db.prepare(sql)),
-    async batch(statements: readonly Statement[]) {
-      calls.push(statements.length);
-      const results = [];
-      for (const statement of statements) {
-        const { results: rows } = await statement.all();
-        results.push({ results: rows, meta: db.prepare("SELECT changes() AS n").get() });
-      }
-      return results;
-    },
-  });
-  expect(await d1.batch([])).toEqual([]);
-  const [insert, update] = await d1.batch([
-    d1.prepare<{ id: number }>("INSERT INTO tracks (title) VALUES (?) RETURNING id", ["Demo"]),
-    d1.prepare<{ title: string }>("UPDATE tracks SET title = ? WHERE id = ? RETURNING title", [
-      "Live",
-      1,
-    ]),
-  ]);
-  expectTypeOf(insert.results).toEqualTypeOf<{ id: number }[]>();
-  expectTypeOf(update.results).toEqualTypeOf<{ title: string }[]>();
-  expect(insert.results).toEqual([{ id: 1 }]);
-  expect(update.results).toEqual([{ title: "Live" }]);
-  expect(update.meta).toEqual({ n: 1 });
-  expect(calls).toEqual([2]);
+interface LocalStatement {
+  bind(...values: unknown[]): LocalStatement;
+  all<T>(): Promise<{ results: T[] }>;
+  first<T>(): Promise<T | null>;
+}
+
+interface LocalDatabase {
+  prepare(sql: string): LocalStatement;
+  batch(statements: LocalStatement[]): Promise<{ results: unknown[]; meta: { changes: number } }[]>;
+}
+
+it("rolls back a failed D1 batch and keeps successful results in order", async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "d1-batch-"));
+  const configPath = join(dir.path, "wrangler.json");
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      name: "batch-test",
+      compatibility_date: "2026-01-01",
+      d1_databases: [{ binding: "DB", database_name: "tracks", database_id: "local" }],
+    }),
+  );
+  const proxy = await getPlatformProxy<{ DB: LocalDatabase }>({ configPath, persist: false });
+  try {
+    const db = createD1(proxy.env.DB);
+    await db.all("CREATE TABLE tracks (id INTEGER PRIMARY KEY, title TEXT UNIQUE)");
+    const sql = "INSERT INTO tracks (title) VALUES (?)";
+    await expect(db.batch([db.prepare(sql, ["Demo"]), db.prepare(sql, ["Demo"])])).rejects.toThrow(
+      /UNIQUE/,
+    );
+    expect(await db.all("SELECT * FROM tracks")).toEqual([]);
+    expect(await db.batch([])).toEqual([]);
+    const [insert, update, lookup] = await db.batch([
+      db.prepare(sql, ["Demo"]),
+      db
+        .prepare<{ title: string }>("UPDATE tracks SET title = ? WHERE id = ? RETURNING title")
+        .bind("Live", 1),
+      db.prepare<{ id: number }>("SELECT id FROM tracks WHERE title = ?", ["Live"]),
+    ]);
+    expectTypeOf(update.results).toEqualTypeOf<{ title: string }[]>();
+    expectTypeOf(lookup.results).toEqualTypeOf<{ id: number }[]>();
+    expect(insert.results).toEqual([]);
+    expect(insert.meta.changes).toBe(1);
+    expect(update.results).toEqual([{ title: "Live" }]);
+    expect(lookup.results).toEqual([{ id: 1 }]);
+  } finally {
+    await proxy.dispose();
+  }
 });
 
 it("keeps each client on its own database", async () => {

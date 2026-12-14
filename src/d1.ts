@@ -6,7 +6,12 @@ interface D1Statement<Statement> {
 
 declare const row: unique symbol;
 
-type Prepared<Statement, Row> = Statement & { readonly [row]?: Row };
+type BindValues<S> = S extends { bind(...values: infer Values): unknown } ? Values : never;
+
+type Prepared<Statement, Row> = {
+  readonly [row]?: Row;
+  bind(...values: BindValues<Statement>): Prepared<Statement, Row>;
+} & Statement;
 
 interface Binding<Statement> {
   readonly prepare: (sql: string) => Statement;
