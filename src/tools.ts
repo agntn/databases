@@ -212,9 +212,9 @@ export const migrationsStatusTool = defineTool({
   name: "databases_migrations_status",
   title: "Get Migration Status",
   description:
-    "Compare a folder of .sql migration files with the databases_migrations table of a database: which ran and when, which are pending in the order they would apply, which changed after they ran and which records lost their file. Reads only; a database that never ran one has no table and shows everything pending.",
+    "Compare .sql files with databases_migrations or Cloudflare's D1 history. Show what ran and when, pending files and missing files. Only databases_migrations can detect edits. A missing table means everything is pending. Reads only.",
   snippet: "Use databases_migrations_status to see which migrations a database still needs.",
-  guidelines: ["Check databases_migrations_status before databases_migrations_apply."],
+  guidelines: ["Apply Cloudflare migrations with Wrangler or cf, not databases_migrations_apply."],
   effect: "read",
   openWorld: true,
   cli: {
@@ -224,7 +224,23 @@ export const migrationsStatusTool = defineTool({
     plain: ["database"],
     short: { directory: "d" },
   },
-  input: Type.Object({ database, directory }, { additionalProperties: false }),
+  input: Type.Object(
+    {
+      database,
+      directory,
+      cloudflare: Type.Optional(
+        Type.Boolean({ description: "Read Wrangler and cf history on D1 or local SQLite." }),
+      ),
+      table: Type.Optional(
+        Type.String({
+          description:
+            "Cloudflare mode only. Wrangler's migrations_table or cf's --table. Default d1_migrations.",
+          maxLength: MAX_NAME_LENGTH,
+        }),
+      ),
+    },
+    { additionalProperties: false },
+  ),
   execute: async (input, { signal }) =>
     (await loadOperations(signal)).migrationsStatus(input, signal),
 });

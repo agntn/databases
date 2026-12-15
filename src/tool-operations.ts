@@ -19,8 +19,10 @@ import {
   createMigration,
   migrationStatus,
   type ApplyMigrationsResult,
+  type CloudflareMigrationStatus,
   type CreatedMigration,
   type MigrationStatus,
+  type MigrationStatusOptions,
 } from "./migrations.ts";
 import type { ProviderMeta } from "./core/provider.ts";
 import type {
@@ -498,7 +500,7 @@ function directoryOption(input: MigrationsInput): { directory?: string } {
  * @param migration - The record.
  * @returns {string} Name and when it ran.
  */
-function appliedLine(migration: Readonly<AppliedMigration>): string {
+function appliedLine(migration: Pick<AppliedMigration, "name" | "appliedAt">): string {
   return `  ${shown(migration.name)}  ${shown(migration.appliedAt)}`;
 }
 
@@ -508,11 +510,11 @@ function appliedLine(migration: Readonly<AppliedMigration>): string {
  * @param status - The comparison.
  * @returns {string[]} Applied, pending, changed and missing, with the call that comes next.
  */
-function statusLines(status: Readonly<MigrationStatus>): string[] {
+function statusLines(status: MigrationStatus | CloudflareMigrationStatus): string[] {
   const lines = [`${status.applied.length} applied, ${status.pending.length} pending`];
   for (const migration of status.applied) lines.push(appliedLine(migration));
   for (const file of status.pending) lines.push(`  ${shown(file.name)}  pending`);
-  if (status.changed.length > 0) {
+  if (status.changed?.length) {
     lines.push(
       `Changed after they ran: ${status.changed.map((m) => shown(m.name)).join(", ")}. Apply refuses until the old text is back; put the change in a new migration.`,
     );
@@ -522,18 +524,31 @@ function statusLines(status: Readonly<MigrationStatus>): string[] {
       `Recorded but no file left: ${status.missing.map((m) => shown(m.name)).join(", ")}.`,
     );
   }
-  if (status.applied.length === 0 && status.pending.length === 0) {
-    lines.push("No migrations yet. Create the first one, then apply it.");
-  } else if (status.pending.length > 0 && status.changed.length === 0) {
-    lines.push("Apply runs the pending ones in this order.");
-  }
+  const advice = statusAdvice(status);
+  if (advice) lines.push(advice);
   return lines;
 }
 
-export interface MigrationStatusDetails extends MigrationStatus {
+/**
+ * @param status - Which history the directory was checked against.
+ * @returns {string | undefined} Only suggest the command that owns that history.
+ */
+function statusAdvice(status: MigrationStatus | CloudflareMigrationStatus): string | undefined {
+  if (status.changed === null) {
+    return `Checksums unavailable in ${shown(status.table)}. Apply migrations with Wrangler or cf.`;
+  }
+  if (status.applied.length === 0 && status.pending.length === 0) {
+    return "No migrations yet. Create the first one, then apply it.";
+  }
+  return status.pending.length > 0 && status.changed.length === 0
+    ? "Apply runs the pending ones in this order."
+    : undefined;
+}
+
+export type MigrationStatusDetails = (MigrationStatus | CloudflareMigrationStatus) & {
   readonly database: string;
   readonly provider: string;
-}
+};
 
 /**
  * Compares a migrations directory with what the database recorded.
@@ -543,11 +558,16 @@ export interface MigrationStatusDetails extends MigrationStatus {
  * @returns {Promise<ToolResult<MigrationStatusDetails>>} Applied, pending, changed and missing.
  */
 export async function migrationsStatus(
-  input: DatabaseInput & MigrationsInput,
+  input: DatabaseInput & Omit<MigrationStatusOptions, "signal">,
   signal?: AbortSignal,
 ): Promise<ToolResult<MigrationStatusDetails>> {
   const { provider, value } = await withDatabase(input.database, (db) =>
-    migrationStatus(db, { ...directoryOption(input), ...(signal ? { signal } : {}) }),
+    migrationStatus(db, {
+      ...directoryOption(input),
+      ...(input.cloudflare ? { cloudflare: true } : {}),
+      ...(input.table ? { table: input.table } : {}),
+      ...(signal ? { signal } : {}),
+    }),
   );
   return {
     content: [

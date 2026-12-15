@@ -16,11 +16,13 @@ export {
 export type {
   ApplyMigrationsOptions,
   ApplyMigrationsResult,
+  CloudflareMigrationStatus,
   CreatedMigration,
   CreateMigrationOptions,
   MigrationDirectoryOptions,
   MigrationFile,
   MigrationStatus,
+  MigrationStatusOptions,
 } from "./migrations.ts";
 export { MIGRATION_TABLE } from "./core/migration-table.ts";
 export type { AppliedMigration, MigrateOptions, MigrationScript } from "./core/migration-table.ts";
