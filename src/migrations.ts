@@ -295,7 +295,7 @@ async function cloudflareStatus(
     });
   }
   const directory = directoryOf(options.directory);
-  const table = options.table ?? "d1_migrations";
+  const table = options.table || "d1_migrations";
   const [names, applied] = await Promise.all([
     sqlNames(directory),
     cloudflareHistory(db, { table, ...(options.signal ? { signal: options.signal } : {}) }),
@@ -357,7 +357,7 @@ async function packageStatus(
   if (options.cloudflare) {
     throw new DatabasesError("Apply D1 migrations with Wrangler or cf", { code: "refused" });
   }
-  if (options.table !== undefined) {
+  if (options.table) {
     throw new DatabasesError("A custom migration table needs Cloudflare mode", { code: "config" });
   }
   const directory = directoryOf(options.directory);

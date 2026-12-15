@@ -565,7 +565,7 @@ export async function migrationsStatus(
     migrationStatus(db, {
       ...directoryOption(input),
       ...(input.cloudflare ? { cloudflare: true } : {}),
-      ...(input.table ? { table: input.table } : {}),
+      ...(input.table === undefined ? {} : { table: input.table }),
       ...(signal ? { signal } : {}),
     }),
   );

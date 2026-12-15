@@ -508,6 +508,7 @@ describe("Cloudflare migration history", () => {
       { name: "gone.sql", appliedAt: "2026-12-02 10:00:00", checksum: null },
     ]);
     expect(status.pending).toEqual([{ name: "0001_albums.sql" }]);
+    expect(await migrationStatus(provider, { ...options, table: "" })).toEqual(status);
     expect(status.changed).toBeNull();
     expect(status.missing).toEqual([status.applied[1]]);
     expect((await migrationStatus(provider, { directory: dir })).pending).toHaveLength(2);
