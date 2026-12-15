@@ -52,7 +52,7 @@ export function createD1(options: D1HttpOptions): D1Client {
   async function query<T>(sql: string, params: readonly Param[] = []): Promise<QueryResult<T>> {
     checkSingle(sql);
     const response = await send(credential, { path, body: { sql, params } });
-    const results = await readEnvelope<readonly QueryResult<T>[]>(response);
+    const results = readEnvelope<readonly QueryResult<T>[]>(response);
     const result = results?.[0];
     if (!result || results.length !== 1) {
       throw new DatabasesError("Expected one successful D1 statement result", {

@@ -77,6 +77,24 @@ it("keeps the D1 failure code whether the envelope or statement reports it", asy
   }
 });
 
+it("keeps the deadline while reading the body and treats malformed JSON separately", async () => {
+  const controller = new AbortController();
+  using timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+  const stream = new ReadableStream({
+    start(reader) {
+      controller.signal.addEventListener("abort", () => reader.error(controller.signal.reason));
+    },
+  });
+  vi.stubGlobal("fetch", async () => new Response(stream));
+  const pending = createD1(options).first("SELECT 1");
+  await Promise.resolve();
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ code: "timeout" });
+  timeout.mockRestore();
+  vi.stubGlobal("fetch", async () => new Response("not JSON", { status: 403 }));
+  await expect(createD1(options).first("SELECT 1")).rejects.toMatchObject({ code: "auth" });
+});
+
 it("rejects failed statements even in a successful HTTP response", async () => {
   vi.stubGlobal("fetch", async () =>
     Response.json({ success: true, result: [{ success: false }] }),

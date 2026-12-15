@@ -19,12 +19,18 @@ interface Credentials {
   readonly token: string;
 }
 
+interface Reply {
+  readonly ok: boolean;
+  readonly status: number;
+  readonly body: unknown;
+}
+
 /**
  * Sends one request to the account API.
  *
  * @param credential - Token and account.
  * @param request - Account path, optional POST body and cancellation.
- * @returns {Promise<Response>} The response, whatever its status.
+ * @returns {Promise<Reply>} The status and body, under one deadline.
  * @throws {DatabasesError} `timeout` past the deadline, `connection` when nothing answered.
  */
 export async function send(
@@ -34,17 +40,28 @@ export async function send(
     readonly body: unknown;
     readonly signal?: AbortSignal | undefined;
   },
-): Promise<Response> {
+): Promise<Reply> {
   const { path, body, signal } = request;
   const deadline = AbortSignal.timeout(STATEMENT_TIMEOUT_MS);
   const json = body === undefined ? {} : { body: JSON.stringify(body) };
   try {
-    return await fetch(`${API}/accounts/${encodeURIComponent(credential.accountId)}${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { Authorization: `Bearer ${credential.token}`, "Content-Type": "application/json" },
-      ...json,
-      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+    const response = await fetch(
+      `${API}/accounts/${encodeURIComponent(credential.accountId)}${path}`,
+      {
+        method: body === undefined ? "GET" : "POST",
+        headers: {
+          Authorization: `Bearer ${credential.token}`,
+          "Content-Type": "application/json",
+        },
+        ...json,
+        signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+      },
+    );
+    const payload: unknown = await response.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return undefined;
+      throw error;
     });
+    return { ok: response.ok, status: response.status, body: payload };
   } catch (error) {
     signal?.throwIfAborted();
     throw deadline.aborted
@@ -65,11 +82,11 @@ export async function send(
  * The result of a Cloudflare envelope, or its errors as one failure.
  *
  * @param response - What the API answered.
- * @returns {Promise<T>} The result.
+ * @returns {T} The result.
  * @throws {DatabasesError} `auth` on 401 and 403, `config` on 404, `query` otherwise.
  */
-export async function readEnvelope<T>(response: Response): Promise<T> {
-  const envelope = ((await response.json().catch(() => undefined)) ?? {}) as Envelope<T>;
+export function readEnvelope<T>(response: Reply): T {
+  const envelope = (response.body ?? {}) as Envelope<T>;
   if (
     response.ok &&
     envelope.success !== false &&
