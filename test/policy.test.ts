@@ -99,13 +99,6 @@ describe("the SQLite read guard", () => {
     expect(verdict(sql)).toBe("refused");
   });
 
-  it("lets a local table shadow the optimize pragma", () => {
-    using local = new DatabaseSync(":memory:");
-    local.exec("CREATE TABLE pragma_optimize (x); INSERT INTO pragma_optimize VALUES (42)");
-    guardReads(local);
-    expect(prepareOne(local, "SELECT x FROM pragma_optimize", "read").get()?.x).toBe(42);
-  });
-
   it("reads every bare pragma but the ones that act anyway", () => {
     const acting = [
       "case_sensitive_like",

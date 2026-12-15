@@ -138,35 +138,12 @@ function decide(action: number, first: string | null, second: string | null): nu
 }
 
 /**
- * The table read is the last chance to stop `pragma_optimize` before the query leaves for D1.
- *
- * @param action - SQLite action code.
- * @param first - Table name for a read.
- * @param second - Column name for a read.
- * @returns {number} `SQLITE_DENY` for `pragma_optimize`, the usual read policy otherwise.
- */
-function decideD1(action: number, first: string | null, second: string | null): number {
-  if (action === constants.SQLITE_READ && first?.toLowerCase() === "pragma_optimize") {
-    return constants.SQLITE_DENY;
-  }
-  return decide(action, first, second);
-}
-
-/**
  * Allows only reads on this connection.
  *
  * @param db - Connection to guard.
- * @param target - D1 stops at prepare. A real table or view takes precedence over the pragma.
  */
-export function guardReads(db: DatabaseSync, target: "sqlite" | "d1" = "sqlite"): void {
-  const blockOptimize =
-    target === "d1" &&
-    !db
-      .prepare(
-        "SELECT 1 FROM sqlite_schema WHERE name = 'pragma_optimize' COLLATE NOCASE AND type IN ('table', 'view')",
-      )
-      .get();
-  db.setAuthorizer(blockOptimize ? decideD1 : decide);
+export function guardReads(db: DatabaseSync): void {
+  db.setAuthorizer(decide);
 }
 
 /** What SQLite says when the authorizer denies an action. */

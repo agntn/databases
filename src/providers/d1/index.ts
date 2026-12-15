@@ -53,7 +53,8 @@ import { fitRows, toCell, type CellBudget } from "../../core/values.ts";
 /** D1 keeps its own state in `_cf_` tables, which it never lets a query touch. */
 const HIDDEN = /^_cf_/u;
 
-const SCHEMA = `SELECT sql FROM sqlite_schema
+const SCHEMA = `SELECT sql, name = 'pragma_optimize' COLLATE NOCASE AND type IN ('table', 'view') AS shadows_optimize
+FROM sqlite_schema
 WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\'
 ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END`;
 
@@ -216,9 +217,9 @@ export class D1 extends Provider {
     const cached = schemas.get(key);
     if (cached && Date.now() - cached.at < SCHEMA_TTL_MS) return cached.statements;
     const statements = this.#raw(SCHEMA, [], signal).then((result) => {
-      const sql = (result.results?.rows ?? []).map((row) => String(row[0]));
-      if (sql.some((create) => /pragma_optimize/iu.test(create))) schemas.delete(key);
-      return sql;
+      const rows = result.results?.rows ?? [];
+      if (rows.some((row) => row[1] === 1)) schemas.delete(key);
+      return rows.map((row) => String(row[0]));
     });
     schemas.set(key, { at: Date.now(), statements });
     statements.catch(() => schemas.delete(key));
