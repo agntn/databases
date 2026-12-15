@@ -56,9 +56,8 @@ interface LocalDatabase {
   batch(statements: LocalStatement[]): Promise<{ results: unknown[]; meta: D1Meta }[]>;
 }
 
-it("rolls back a failed D1 batch and keeps successful results in order", async () => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), "d1-batch-"));
-  const configPath = join(dir.path, "wrangler.json");
+function localD1(directory: string) {
+  const configPath = join(directory, "wrangler.json");
   writeFileSync(
     configPath,
     JSON.stringify({
@@ -67,7 +66,12 @@ it("rolls back a failed D1 batch and keeps successful results in order", async (
       d1_databases: [{ binding: "DB", database_name: "tracks", database_id: "local" }],
     }),
   );
-  const proxy = await getPlatformProxy<{ DB: LocalDatabase }>({ configPath, persist: false });
+  return getPlatformProxy<{ DB: LocalDatabase }>({ configPath, persist: false });
+}
+
+it("rolls back a failed D1 batch and keeps successful results in order", async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "d1-batch-"));
+  const proxy = await localD1(dir.path);
   try {
     const db = createD1(proxy.env.DB);
     await db.all("CREATE TABLE tracks (id INTEGER PRIMARY KEY, title TEXT UNIQUE)");
@@ -145,6 +149,54 @@ it("rolls back a failed D1 batch and keeps successful results in order", async (
   } finally {
     await proxy.dispose();
   }
+});
+
+it("distinguishes 20 author calls from one IN or one D1 batch", async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "d1-repeats-"));
+  const proxy = await localD1(dir.path);
+  try {
+    const separate = new D1Costs({ repeats: true });
+    const combined = new D1Costs({ repeats: true });
+    const batched = new D1Costs({ repeats: true });
+    const db = createD1(proxy.env.DB, separate);
+    const batch = createD1(proxy.env.DB, batched);
+    const setup = createD1(proxy.env.DB);
+    await setup.run("CREATE TABLE authors AS SELECT value AS id FROM json_each(?)", [
+      JSON.stringify(Array.from({ length: 20 }, (_, i) => i + 1)),
+    ]);
+    const ids = await db.all<{ id: number }>("SELECT id FROM authors");
+    const sql = "SELECT id, 'private' AS note FROM authors WHERE id = ?";
+    for (const { id } of ids) await db.first(sql, [id]);
+    const values = ids.map(({ id }) => id);
+    const lookup = `SELECT id FROM authors WHERE id IN (${values.map(() => "?").join(",")})`;
+    expect(await createD1(proxy.env.DB, combined).all(lookup, values)).toHaveLength(20);
+    await batch.batch(values.map((id) => batch.prepare(sql, [id])));
+    expect(separate.snapshot()).toMatchObject({ calls: 21, statements: 21 });
+    expect(separate.snapshot().repeats).toEqual({
+      groups: [{ firstCall: 2, calls: 20 }],
+      skipped: 0,
+    });
+    expect(combined.snapshot()).toMatchObject({ calls: 1, statements: 1, repeats: { groups: [] } });
+    expect(batched.snapshot()).toMatchObject({ calls: 1, statements: 20, repeats: { groups: [] } });
+  } finally {
+    await proxy.dispose();
+  }
+});
+
+it("keeps counting known SQL after the limit without changing earlier snapshots", async () => {
+  using db = new DatabaseSync(":memory:");
+  const costs = new D1Costs({ repeats: true });
+  const tracked = createD1({ prepare: (sql) => new Statement(db.prepare(sql)) }, costs);
+  const sql = "SELECT ? AS name";
+  await tracked.query(sql, ["Ada"]);
+  await tracked.run(sql, ["Grace"]);
+  await expect(tracked.run("INSERT INTO missing DEFAULT VALUES")).rejects.toThrow("no such table");
+  const before = costs.snapshot();
+  for (let i = 0; i < 64; i++) await tracked.all(`SELECT ${i}`);
+  await tracked.all(`SELECT 1 /*${"x".repeat(4096)}*/`);
+  await tracked.all(sql, ["Linus"]);
+  expect(before.repeats).toEqual({ groups: [{ firstCall: 1, calls: 2 }], skipped: 0 });
+  expect(costs.snapshot().repeats).toEqual({ groups: [{ firstCall: 1, calls: 3 }], skipped: 2 });
 });
 
 it("counts successful query and run calls even without metadata", async () => {
