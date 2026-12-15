@@ -1,11 +1,11 @@
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { expect, expectTypeOf, it } from "vite-plus/test";
-import { getPlatformProxy } from "wrangler";
 import { createD1, D1Costs } from "../src/d1-binding.ts";
-import type { D1Client, D1Meta } from "../src/d1.ts";
+import type { D1Client } from "../src/d1.ts";
+import { localD1 } from "./local-d1.ts";
 
 class Statement {
   readonly query: StatementSync;
@@ -43,31 +43,6 @@ it("binds values in order without putting them in the SQL", async () => {
   const statement = client(db).prepare("SELECT ? AS name, ? AS id", ["O'Neil", 0]);
   expect(await statement.first()).toEqual({ name: "O'Neil", id: 0 });
 });
-
-interface LocalStatement {
-  bind(...values: unknown[]): LocalStatement;
-  all<T>(): Promise<{ results: T[]; meta: D1Meta }>;
-  first<T>(): Promise<T | null>;
-  run(): Promise<{ meta: { changes: number } }>;
-}
-
-interface LocalDatabase {
-  prepare(sql: string): LocalStatement;
-  batch(statements: LocalStatement[]): Promise<{ results: unknown[]; meta: D1Meta }[]>;
-}
-
-function localD1(directory: string) {
-  const configPath = join(directory, "wrangler.json");
-  writeFileSync(
-    configPath,
-    JSON.stringify({
-      name: "batch-test",
-      compatibility_date: "2026-01-01",
-      d1_databases: [{ binding: "DB", database_name: "tracks", database_id: "local" }],
-    }),
-  );
-  return getPlatformProxy<{ DB: LocalDatabase }>({ configPath, persist: false });
-}
 
 it("rolls back a failed D1 batch and keeps successful results in order", async () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), "d1-batch-"));

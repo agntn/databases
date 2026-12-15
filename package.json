@@ -85,11 +85,13 @@
   },
   "devDependencies": {
     "@agntn/ox": "catalog:dev",
+    "@cloudflare/workers-types": "catalog:dev",
     "@earendil-works/pi-coding-agent": "catalog:dev",
     "@modelcontextprotocol/client": "catalog:dev",
     "@oh-my-pi/pi-coding-agent": "catalog:dev",
     "@types/node": "catalog:dev",
     "ai": "catalog:dev",
+    "drizzle-orm": "catalog:dev",
     "obuild": "catalog:dev",
     "typescript": "catalog:dev",
     "vite": "catalog:",

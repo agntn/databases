@@ -38,6 +38,7 @@ catalogs:
     ufo: 1.6.4
   dev:
     "@agntn/ox": 0.2.0
+    "@cloudflare/workers-types": 5.20261023.1
     "@earendil-works/pi-coding-agent": 1.5.0
     "@iconify-json/lucide": 1.2.151
     "@iconify-json/simple-icons": 1.2.101
@@ -48,6 +49,7 @@ catalogs:
     "@oh-my-pi/pi-coding-agent": 18.16.0
     "@types/node": 26.6.6
     ai: 7.0.163
+    drizzle-orm: 0.45.4
     obuild: 0.4.45
     shiki: 4.5.0
     typescript: 7.0.2
