@@ -20,7 +20,8 @@ export interface D1SchemaDifference extends SchemaEntry {
 const CATALOG = `WITH app AS (
   SELECT name, sql FROM sqlite_schema WHERE type = 'table'
     AND lower(name) NOT GLOB 'sqlite_*'
-    AND lower(name) NOT IN ('_cf_metadata', 'd1_migrations')
+    AND lower(name) NOT GLOB '_cf_*'
+    AND lower(name) <> 'd1_migrations'
 ), keys AS (
   SELECT a.name AS owner, f.id, json_group_array(f."from" ORDER BY f.seq) AS local,
     json_object('table', f."table", 'references', json_group_array(f."to" ORDER BY f.seq),

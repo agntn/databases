@@ -14,6 +14,7 @@ it("reports changes from the SQLite reference even after Wrangler recorded the m
   const proxy = await localD1(directory.path);
   try {
     const client = createD1(proxy.env.DB);
+    db.exec("CREATE TABLE _cf_KV (key TEXT)");
     await client.run("CREATE TABLE d1_migrations (name TEXT)");
     await client.run("INSERT INTO d1_migrations VALUES ('001.sql')");
     expect(await compareD1Schema(file, client)).toEqual([]);
@@ -46,6 +47,7 @@ it("reports changes from the SQLite reference even after Wrangler recorded the m
     await client.run("CREATE INDEX lookup ON tracks(upper(title)) WHERE artist IS NOT NULL");
     await client.run("CREATE TABLE d1_migrations_legacy (id INTEGER)");
     db.exec("CREATE TABLE sqlitex_history (id INTEGER)");
+    db.exec("CREATE TABLE _cfx_history (id INTEGER)");
     const diff = await compareD1Schema(file, client);
     expect(diff).toEqual(
       expect.arrayContaining([
@@ -59,6 +61,7 @@ it("reports changes from the SQLite reference even after Wrangler recorded the m
           reference: null,
         }),
         expect.objectContaining({ kind: "table", name: "sqlitex_history", status: "missing" }),
+        expect.objectContaining({ kind: "table", name: "_cfx_history", status: "missing" }),
         expect.objectContaining({ kind: "column", name: "old", status: "missing" }),
         expect.objectContaining({ kind: "column", name: "added", status: "unexpected" }),
         expect.objectContaining({
