@@ -9,7 +9,8 @@
  */
 
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { createWriteStream, existsSync } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
 import { DatabasesError } from "./core/errors.ts";
 import {
@@ -24,6 +25,7 @@ import { columnsOf, readRaw } from "./core/sqlite-raw.ts";
 import { paramFromWire, toWire } from "./core/sqlite-wire.ts";
 import type { Cell } from "./core/types.ts";
 import { fitRows, toCell, type CellBudget } from "./core/values.ts";
+import { exportSqlite } from "./providers/sqlite-export.ts";
 
 /**
  * Collects stdin.
@@ -294,6 +296,13 @@ async function runRead(job: Extract<ChildJob, { kind: "read" }>): Promise<ChildR
  * @returns {Promise<ChildResult[]>} The results.
  */
 async function run(job: ChildJob): Promise<ChildResult[]> {
+  if (job.kind === "export") {
+    await pipeline(
+      exportSqlite(job.path),
+      createWriteStream(job.file, { flags: "wx", mode: 0o600 }),
+    );
+    return [];
+  }
   if (job.kind === "read") return runRead(job);
   if (job.kind === "check") return runCheck(job);
   if (job.kind === "migrate") return runMigrate(job);

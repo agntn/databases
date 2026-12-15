@@ -62,6 +62,21 @@ function runWith(
 }
 
 describe("databases CLI", () => {
+  it("saves the dump outside stdout and leaves an existing file alone", () => {
+    const file = `${fixture.path}.sql`;
+    const saved = run("export", fixture.path, file, "--json");
+    expect(saved.code).toBe(0);
+    const dump = readFileSync(file);
+    expect(JSON.parse(saved.stdout)).toEqual({ file, bytes: dump.length });
+    expect(dump.toString()).toContain("9007199254740993");
+
+    writeFileSync(file, "keep this");
+    const again = run("export", fixture.path, file);
+    expect(again.code).toBe(1);
+    expect(again.stderr).toContain("already exists");
+    expect(readFileSync(file, "utf8")).toBe("keep this");
+  });
+
   it("prints the usage without colors into a pipe", () => {
     const help = run("--help");
     const usage = run("query", "--help");
@@ -75,6 +90,7 @@ describe("databases CLI", () => {
       "query",
       "explain",
       "execute",
+      "export",
       "migrations",
       "mcp",
     ]) {

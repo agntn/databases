@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createMcpServer } from "../src/mcp.ts";
@@ -42,6 +43,7 @@ describe("databases MCP server", () => {
       "databases_query",
       "databases_explain",
       "databases_execute",
+      "databases_export",
       "databases_migrations_status",
       "databases_migrations_create",
       "databases_migrations_apply",
@@ -59,6 +61,10 @@ describe("databases MCP server", () => {
       readOnlyHint: false,
       destructiveHint: true,
     });
+    expect(byName.get("databases_export")?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+    });
     expect(byName.get("databases_migrations_status")?.annotations).toMatchObject({
       readOnlyHint: true,
     });
@@ -70,6 +76,18 @@ describe("databases MCP server", () => {
       required: ["database", "sql"],
       additionalProperties: false,
     });
+  });
+
+  it("reports the file size without sending the database to the model", async () => {
+    vi.stubEnv("DATABASES_SHOP_URL", `sqlite:${fixture.path}`);
+    const client = await connectTestClient();
+    const file = `${fixture.path}.sql`;
+    const result = await client.callTool({
+      name: "databases_export",
+      arguments: { database: "shop", file },
+    });
+    expect(text(result)).toBe(`Saved ${statSync(file).size} bytes to ${file}`);
+    expect(JSON.stringify(result)).not.toContain("Linus");
   });
 
   it("names configured connections without their passwords", async () => {

@@ -208,6 +208,36 @@ const directory = Type.Optional(
   }),
 );
 
+export const exportTool = defineTool({
+  name: "databases_export",
+  title: "Export Database",
+  description:
+    "Save schema and data to a new SQL file on this host. Returns the path and byte count, not the rows. SQLite virtual tables aren't supported. D1 requires D1 Write and can't serve queries during export.",
+  snippet: "Use databases_export for a whole database, not databases_query in a loop.",
+  effect: "write",
+  openWorld: true,
+  cli: {
+    command: "export",
+    description: "Save SQLite or D1 to a new SQL file. D1 pauses queries during export",
+    positional: ["database", "file"],
+    plain: ["database", "file"],
+  },
+  input: Type.Object(
+    {
+      database,
+      file: Type.String({
+        description:
+          "New SQL file in an existing directory, relative to the working directory or absolute.",
+        minLength: 1,
+        maxLength: MAX_NAME_LENGTH,
+        pattern: "\\S",
+      }),
+    },
+    { additionalProperties: false },
+  ),
+  execute: async (input, { signal }) => (await loadOperations(signal)).exportSql(input, signal),
+});
+
 export const migrationsStatusTool = defineTool({
   name: "databases_migrations_status",
   title: "Get Migration Status",
@@ -328,6 +358,7 @@ export const databasesTools = [
   queryTool,
   explainTool,
   executeTool,
+  exportTool,
   migrationsStatusTool,
   migrationsCreateTool,
   migrationsApplyTool,

@@ -9,6 +9,7 @@
 
 import { sanitizeLine } from "@agntn/tools";
 import { DatabasesError } from "./core/errors.ts";
+import { exportDatabase, type DatabaseExport } from "./export.ts";
 import { MAX_ROWS } from "./core/limits.ts";
 import type { Provider } from "./core/provider.ts";
 import { listConnections, type NamedConnection } from "./core/reference.ts";
@@ -47,6 +48,29 @@ export interface ToolResult<Details> {
 
 interface DatabaseInput {
   readonly database: string;
+}
+
+interface ExportInput extends DatabaseInput {
+  readonly file: string;
+}
+
+/**
+ * Keep the rows out of the transcript.
+ * @param input - Database and destination.
+ * @param signal - Cancellation.
+ * @returns {Promise<ToolResult<DatabaseExport>>} The file receipt.
+ */
+export async function exportSql(
+  input: ExportInput,
+  signal?: AbortSignal,
+): Promise<ToolResult<DatabaseExport>> {
+  const details = await withMessage(() =>
+    exportDatabase(input.database, { file: input.file, signal }),
+  );
+  return {
+    content: [{ type: "text", text: `Saved ${details.bytes} bytes to ${shown(details.file)}` }],
+    details,
+  };
 }
 
 interface StatementInput extends DatabaseInput {

@@ -8,6 +8,7 @@ import { readDirect, sqliteFixture } from "./helpers.ts";
 /** Tools that change something, each with a call that would change the fixture. */
 const writes: readonly (readonly [string, (database: string, directory: string) => object])[] = [
   ["databases_execute", (database) => ({ database, sql: "DELETE FROM items" })],
+  ["databases_export", (database, directory) => ({ database, file: join(directory, "dump.sql") })],
   ["databases_migrations_create", (_, directory) => ({ title: "add tags", directory })],
   ["databases_migrations_apply", (database, directory) => ({ database, directory })],
 ];
