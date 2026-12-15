@@ -172,20 +172,18 @@ function errorCode(engineCode: string, raw: string): DatabasesErrorCode {
 }
 
 /**
- * The message for a failure of that kind.
+ * Keeps the driver's wording unless a connection or policy failure needs context.
  *
- * @param code - The kind.
- * @param engineCode - SQLSTATE or driver code.
- * @param message - The driver's message, secrets removed.
- * @param label - The database, password hidden.
- * @returns {string} The message.
+ * @param failure - Error codes, scrubbed message and database label.
+ * @returns {string} The message to show.
  */
-function errorMessage(
-  code: DatabasesErrorCode,
-  engineCode: string,
-  message: string,
-  label: string,
-): string {
+function errorMessage(failure: {
+  readonly code: DatabasesErrorCode;
+  readonly engineCode: string;
+  readonly message: string;
+  readonly label: string;
+}): string {
+  const { code, engineCode, message, label } = failure;
   if (code === "connection") return `Can't reach ${label}: ${message}`;
   if (code !== "refused") return message;
   return engineCode === "25006"
@@ -292,7 +290,8 @@ export class Postgres extends Provider {
     const engineCode =
       typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
     const code = errorCode(engineCode, raw);
-    return new DatabasesError(errorMessage(code, engineCode, message, this.target.label), {
+    const detail = errorMessage({ code, engineCode, message, label: this.target.label });
+    return new DatabasesError(detail, {
       code,
       provider: Postgres.key,
       cause: error,

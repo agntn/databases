@@ -153,12 +153,11 @@ export class D1 extends Provider {
     const credential = await lookupCredential(this.target.account, false, signal);
     const wanted = this.target.target;
     if (UUID.test(wanted)) return { credential, database: wanted.toLowerCase() };
-    const found = await this.#request<readonly { uuid?: string; name?: string }[]>(
-      credential,
-      `/d1/database?name=${encodeURIComponent(wanted)}&per_page=100`,
-      undefined,
+    const found = await this.#request<readonly { uuid?: string; name?: string }[]>(credential, {
+      path: `/d1/database?name=${encodeURIComponent(wanted)}&per_page=100`,
+      body: undefined,
       signal,
-    );
+    });
     const match = found.find((database) => database.name === wanted);
     if (!match?.uuid) {
       throw new DatabasesError(`No D1 database named ${JSON.stringify(wanted)} in this account`, {
@@ -170,25 +169,19 @@ export class D1 extends Provider {
   }
 
   /**
-   * One request to the account API.
+   * Retries the same request once if the CLI token expires early.
    *
    * @param credential - Token and account.
-   * @param path - Path under `/accounts/<id>`.
-   * @param body - JSON body for a POST, none for a GET.
-   * @param signal - Cancellation.
+   * @param request - Account path, POST body if any, and cancellation signal.
    * @returns {Promise<T>} The envelope's result.
    */
   async #request<T>(
     credential: CloudflareCredential,
-    path: string,
-    body: unknown,
-    signal?: AbortSignal,
+    request: Parameters<typeof send>[1],
   ): Promise<T> {
-    const request = { path, body, signal };
     const response = await send(credential, request);
     if (response.status !== 401 || credential.source !== "cli") return readEnvelope<T>(response);
-    /* A cf OAuth token can lapse before its recorded expiry; a 401 applied nothing, so resend. */
-    const fresh = await lookupCredential(this.target.account, true, signal);
+    const fresh = await lookupCredential(this.target.account, true, request.signal);
     this.#session = this.#session?.then((session) => ({ ...session, credential: fresh }));
     return readEnvelope<T>(await send(fresh, request));
   }
@@ -203,12 +196,11 @@ export class D1 extends Provider {
    */
   async #raw(sql: string, params: readonly Param[], signal?: AbortSignal): Promise<RawResult> {
     const session = await this.#open(signal);
-    const results = await this.#request<readonly RawResult[]>(
-      session.credential,
-      `/d1/database/${session.database}/raw`,
-      { sql, params },
+    const results = await this.#request<readonly RawResult[]>(session.credential, {
+      path: `/d1/database/${session.database}/raw`,
+      body: { sql, params },
       signal,
-    );
+    });
     return results[0] ?? {};
   }
 
@@ -338,12 +330,11 @@ export class D1 extends Provider {
     const session = await this.#open(options.signal);
     const sql = [createMigrationTable(), recordMigrationLiteral(script), script.sql].join("\n;\n");
     try {
-      await this.#request<unknown>(
-        session.credential,
-        `/d1/database/${session.database}/query`,
-        { sql },
-        options.signal,
-      );
+      await this.#request<unknown>(session.credential, {
+        path: `/d1/database/${session.database}/query`,
+        body: { sql },
+        signal: options.signal,
+      });
     } finally {
       schemas.clear();
     }
