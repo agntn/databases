@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { expect, expectTypeOf, it } from "vite-plus/test";
 import { getPlatformProxy } from "wrangler";
-import { createD1 } from "../src/d1.ts";
+import { createD1 } from "../src/d1-binding.ts";
+import type { D1Client } from "../src/d1.ts";
 
 class Statement {
   readonly query: StatementSync;
@@ -17,6 +18,11 @@ class Statement {
 
   bind(...values: SQLInputValue[]): Statement {
     return new Statement(this.query, values);
+  }
+
+  run() {
+    const { changes } = this.query.run(...this.values);
+    return Promise.resolve({ meta: { changes: Number(changes) } });
   }
 
   all<T>() {
@@ -42,6 +48,7 @@ interface LocalStatement {
   bind(...values: unknown[]): LocalStatement;
   all<T>(): Promise<{ results: T[] }>;
   first<T>(): Promise<T | null>;
+  run(): Promise<{ meta: { changes: number } }>;
 }
 
 interface LocalDatabase {
@@ -83,6 +90,14 @@ it("rolls back a failed D1 batch and keeps successful results in order", async (
     expect(insert.meta.changes).toBe(1);
     expect(update.results).toEqual([{ title: "Live" }]);
     expect(lookup.results).toEqual([{ id: 1 }]);
+    const app: D1Client = db;
+    expect((await app.run(sql, ["Encore"])).changes).toBe(1);
+    expect(await app.first(`${sql} RETURNING id`, ["Finale"])).toEqual({ id: 3 });
+    expect(await app.all("UPDATE tracks SET title = ? WHERE id = 0 RETURNING id", ["X"])).toEqual(
+      [],
+    );
+    const deleted = await app.all<{ id: number }>("DELETE FROM tracks RETURNING id");
+    expect(deleted.map(({ id }) => id).sort((a, b) => a - b)).toEqual([1, 2, 3]);
   } finally {
     await proxy.dispose();
   }

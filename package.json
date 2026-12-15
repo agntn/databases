@@ -45,6 +45,14 @@
       "types": "./dist/d1.d.mts",
       "import": "./dist/d1.mjs"
     },
+    "./d1/binding": {
+      "types": "./dist/d1-binding.d.mts",
+      "import": "./dist/d1-binding.mjs"
+    },
+    "./d1/http": {
+      "types": "./dist/d1-http.d.mts",
+      "import": "./dist/d1-http.mjs"
+    },
     "./mcp": {
       "types": "./dist/mcp.d.mts",
       "import": "./dist/mcp.mjs"

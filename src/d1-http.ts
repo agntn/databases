@@ -1,0 +1,57 @@
+import { DatabasesError } from "./core/errors.ts";
+import type { Param } from "./core/types.ts";
+import { readEnvelope, send, UUID } from "./d1-rest.ts";
+import type { D1Client, D1Meta } from "./d1.ts";
+
+export interface D1HttpOptions {
+  readonly accountId: string;
+  readonly databaseId: string;
+  readonly apiToken: string;
+}
+
+interface QueryResult<T> {
+  readonly success?: boolean;
+  readonly results?: T[];
+  readonly meta?: D1Meta;
+}
+
+/**
+ * @param options - Cloudflare account, database UUID and API token.
+ * @returns {D1Client} A client for trusted application SQL over HTTP.
+ * @throws {DatabasesError} If either identifier has the wrong format.
+ */
+export function createD1(options: D1HttpOptions): D1Client {
+  if (!/^[\da-f]{32}$/iu.test(options.accountId) || !UUID.test(options.databaseId)) {
+    throw new DatabasesError("D1 needs a 32-digit hexadecimal account ID and a database UUID", {
+      code: "config",
+      provider: "d1",
+    });
+  }
+  const credential = { accountId: options.accountId, token: options.apiToken };
+  const path = `/d1/database/${options.databaseId}/query`;
+
+  async function query<T>(sql: string, params: readonly Param[] = []): Promise<QueryResult<T>> {
+    const response = await send(credential, { path, body: { sql, params } });
+    const results = await readEnvelope<readonly QueryResult<T>[]>(response);
+    const result = results?.[0];
+    if (!result || result.success === false || results.length !== 1) {
+      throw new DatabasesError("Expected one successful D1 statement result", {
+        code: "query",
+        provider: "d1",
+      });
+    }
+    return result;
+  }
+
+  return {
+    async all<T>(sql: string, params?: readonly Param[]) {
+      return (await query<T>(sql, params)).results ?? [];
+    },
+    async first<T>(sql: string, params?: readonly Param[]) {
+      return (await query<T>(sql, params)).results?.[0] ?? null;
+    },
+    async run(sql, params) {
+      return (await query(sql, params)).meta ?? {};
+    },
+  };
+}
