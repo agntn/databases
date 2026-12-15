@@ -164,6 +164,19 @@ describe("the d1 provider", () => {
     expect(sent.filter((request) => request.sql === sql)).toEqual([]);
   });
 
+  it("reads a table named pragma_optimize but stops once the table is gone", async () => {
+    const db = await open("d1:22222222-2222-3333-4444-555555555555");
+    const sql = "SELECT * FROM pragma_optimize";
+    vi.mocked(fetch).mockResolvedValueOnce(
+      raw(["sql"], [["CREATE TABLE Pragma_Optimize (optimize TEXT)"]]),
+    );
+    await db.query(sql);
+    expect(sent.at(-1)?.sql).toBe(sql);
+
+    expect(await failure(db.query(sql))).toBe("refused");
+    expect(sent.filter((request) => request.sql === sql)).toHaveLength(1);
+  });
+
   it("still sends table metadata queries and literal pragma names", async () => {
     const db = await open(`d1:${DATABASE}`);
     const sql = "SELECT name, 'pragma_optimize' FROM pragma_table_info('notes')";

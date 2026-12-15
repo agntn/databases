@@ -205,7 +205,7 @@ export class D1 extends Provider {
   }
 
   /**
-   * `CREATE` statements of the remote schema, cached for a minute.
+   * Cache the schema for a minute unless dropping a table could turn a read into `PRAGMA optimize`.
    *
    * @param signal - Cancellation.
    * @returns {Promise<string[]>} The statements, tables first.
@@ -215,9 +215,11 @@ export class D1 extends Provider {
     const key = `${session.credential.accountId}/${session.database}`;
     const cached = schemas.get(key);
     if (cached && Date.now() - cached.at < SCHEMA_TTL_MS) return cached.statements;
-    const statements = this.#raw(SCHEMA, [], signal).then((result) =>
-      (result.results?.rows ?? []).map((row) => String(row[0])),
-    );
+    const statements = this.#raw(SCHEMA, [], signal).then((result) => {
+      const sql = (result.results?.rows ?? []).map((row) => String(row[0]));
+      if (sql.some((create) => /pragma_optimize/iu.test(create))) schemas.delete(key);
+      return sql;
+    });
     schemas.set(key, { at: Date.now(), statements });
     statements.catch(() => schemas.delete(key));
     return statements;

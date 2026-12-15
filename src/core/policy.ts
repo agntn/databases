@@ -156,10 +156,17 @@ function decideD1(action: number, first: string | null, second: string | null): 
  * Allows only reads on this connection.
  *
  * @param db - Connection to guard.
- * @param target - D1 stops at prepare, so even a table named `pragma_optimize` is off limits.
+ * @param target - D1 stops at prepare. A real table or view takes precedence over the pragma.
  */
 export function guardReads(db: DatabaseSync, target: "sqlite" | "d1" = "sqlite"): void {
-  db.setAuthorizer(target === "d1" ? decideD1 : decide);
+  const blockOptimize =
+    target === "d1" &&
+    !db
+      .prepare(
+        "SELECT 1 FROM sqlite_schema WHERE name = 'pragma_optimize' COLLATE NOCASE AND type IN ('table', 'view')",
+      )
+      .get();
+  db.setAuthorizer(blockOptimize ? decideD1 : decide);
 }
 
 /** What SQLite says when the authorizer denies an action. */
