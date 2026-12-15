@@ -91,6 +91,36 @@ interface D1Statement<Statement> {
   run(): Promise<{ meta: D1Meta }>;
 }
 
+const prepared = new WeakMap<object, { statement: object; sql: string }>();
+
+function track<Statement extends D1Statement<Statement>>(statement: Statement, sql: string) {
+  const tracked: Statement = new Proxy(statement, {
+    get(target, key): unknown {
+      if (key === "bind") {
+        return (...values: readonly unknown[]) => track(target.bind(...values), sql);
+      }
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  prepared.set(tracked, { statement, sql });
+  return tracked;
+}
+
+function unpack<Statement extends object>(statements: readonly Statement[]) {
+  let native: Statement[] | undefined;
+  let queries: Set<string> | undefined;
+  for (const [index, statement] of statements.entries()) {
+    const entry = prepared.get(statement);
+    if (!entry) continue;
+    native ??= statements.slice();
+    native[index] = entry.statement as Statement;
+    queries ??= new Set();
+    queries.add(entry.sql);
+  }
+  return { native: native ?? statements, queries };
+}
+
 declare const row: unique symbol;
 
 type BindValues<S> = S extends { bind(...values: infer Values): unknown } ? Values : never;
@@ -176,7 +206,7 @@ export function createD1<Statement extends D1Statement<Statement>, Result>(
   costs?: Readonly<D1Costs>,
 ) {
   const observe = costs && observers.get(costs);
-  const prepare: BindingClient<Statement>["prepare"] = (sql, params) => {
+  const prepare = (sql: string, params?: readonly unknown[]) => {
     const statement = binding.prepare(sql);
     return params?.length ? statement.bind(...bindValues(params)) : statement;
   };
@@ -209,10 +239,15 @@ export function createD1<Statement extends D1Statement<Statement>, Result>(
   if (!("batch" in binding)) return client;
   return {
     ...client,
+    prepare: observe
+      ? (sql: string, params?: readonly unknown[]) => track(prepare(sql, params), sql)
+      : prepare,
     async batch(statements: readonly Statement[]) {
       if (statements.length === 0) return [];
-      const results = await binding.batch(statements);
+      const { native, queries } = unpack(statements);
+      const results = await binding.batch(native);
       costs?.record(results);
+      if (observe && queries) for (const sql of queries) observe(sql);
       return results;
     },
   };
