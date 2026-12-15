@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { expect, expectTypeOf, it } from "vite-plus/test";
 import { getPlatformProxy } from "wrangler";
-import { createD1 } from "../src/d1-binding.ts";
+import { createD1, D1Costs } from "../src/d1-binding.ts";
 import type { D1Client, D1Meta } from "../src/d1.ts";
 
 class Statement {
@@ -105,11 +105,75 @@ it("rolls back a failed D1 batch and keeps successful results in order", async (
     expect(await app.all("UPDATE tracks SET title = ? WHERE id = 0 RETURNING id", ["X"])).toEqual(
       [],
     );
+    const writes = new D1Costs();
+    const reads = new D1Costs();
+    const left = createD1(proxy.env.DB, writes);
+    const right = createD1(proxy.env.DB, reads);
+    await left.batch([]);
+    const [batch, row, rows] = await Promise.all([
+      left.batch(
+        [1, 2, 3].map((id) => left.prepare("UPDATE tracks SET id = id WHERE id = ?", [id])),
+      ),
+      right.first("SELECT count(*) AS n FROM tracks"),
+      right.all("SELECT id FROM tracks WHERE id = 0"),
+    ]);
+    expect(row).toEqual({ n: 3 });
+    expect(rows).toEqual([]);
+    expect(writes.snapshot()).toEqual({
+      calls: 1,
+      statements: 3,
+      rows_read: batch.reduce((sum, item) => sum + Number(item.meta.rows_read), 0),
+      rows_written: batch.reduce((sum, item) => sum + Number(item.meta.rows_written), 0),
+      duration: batch.reduce((sum, item) => sum + Number(item.meta.duration), 0),
+      incomplete: [],
+    });
+    expect(writes.snapshot().rows_written).toBeGreaterThan(0);
+    expect(reads.snapshot()).toMatchObject({
+      calls: 2,
+      statements: 2,
+      rows_written: 0,
+      incomplete: [],
+    });
     const deleted = await app.all<{ id: number }>("DELETE FROM tracks RETURNING id");
     expect(deleted.map(({ id }) => id).sort((a, b) => a - b)).toEqual([1, 2, 3]);
   } finally {
     await proxy.dispose();
   }
+});
+
+it("counts successful query and run calls even without metadata", async () => {
+  using db = new DatabaseSync(":memory:");
+  const costs = new D1Costs();
+  const tracked = createD1({ prepare: (sql) => new Statement(db.prepare(sql)) }, costs);
+  await tracked.run("CREATE TABLE plays (id INTEGER PRIMARY KEY)");
+  await tracked.query("INSERT INTO plays DEFAULT VALUES RETURNING id");
+  await expect(tracked.run("INSERT INTO missing DEFAULT VALUES")).rejects.toThrow("no such table");
+  expect(db.prepare("SELECT count(*) AS n FROM plays").get()).toEqual({ n: 1 });
+  expect(costs.snapshot()).toMatchObject({
+    calls: 2,
+    statements: 2,
+    incomplete: ["rows_read", "rows_written", "duration"],
+  });
+});
+
+it("keeps reported subtotals when one statement omits a counter", () => {
+  const costs = new D1Costs();
+  costs.record({ meta: { rows_read: 4, rows_written: 0, duration: 1.5 } });
+  const first = costs.snapshot();
+  costs.record([
+    { meta: { rows_written: 1, duration: 2 } },
+    { meta: { rows_read: 0, duration: 0 } },
+  ]);
+  expect(costs.snapshot()).toEqual({
+    calls: 2,
+    statements: 3,
+    rows_read: 4,
+    rows_written: 1,
+    duration: 3.5,
+    incomplete: ["rows_read", "rows_written"],
+  });
+  expect(first.incomplete).toEqual([]);
+  expect(first.duration).toBe(1.5);
 });
 
 it("keeps each client on its own database", async () => {
