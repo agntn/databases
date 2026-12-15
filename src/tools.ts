@@ -238,6 +238,35 @@ export const exportTool = defineTool({
   execute: async (input, { signal }) => (await loadOperations(signal)).exportSql(input, signal),
 });
 
+export const importTool = defineTool({
+  name: "databases_import",
+  title: "Import SQL",
+  description:
+    "Run a trusted SQL file against SQLite or D1. The SQL can delete data. SQLite runs the file in one transaction. D1 uploads the file to Cloudflare and blocks queries during import. Cancelling the wait won't stop a remote job.",
+  snippet: "Use databases_import only when the user asked to run this file on this database.",
+  effect: "destructive",
+  openWorld: true,
+  cli: {
+    command: "import",
+    description: "Run a trusted SQL dump on SQLite or D1",
+    positional: ["database", "file"],
+    plain: ["database", "file"],
+  },
+  input: Type.Object(
+    {
+      database,
+      file: Type.String({
+        description: "SQL file on this host, relative to the working directory or absolute.",
+        minLength: 1,
+        maxLength: MAX_NAME_LENGTH,
+        pattern: "\\S",
+      }),
+    },
+    { additionalProperties: false },
+  ),
+  execute: async (input, { signal }) => (await loadOperations(signal)).importSql(input, signal),
+});
+
 export const migrationsStatusTool = defineTool({
   name: "databases_migrations_status",
   title: "Get Migration Status",
@@ -359,6 +388,7 @@ export const databasesTools = [
   explainTool,
   executeTool,
   exportTool,
+  importTool,
   migrationsStatusTool,
   migrationsCreateTool,
   migrationsApplyTool,

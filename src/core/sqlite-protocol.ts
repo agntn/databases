@@ -3,7 +3,7 @@
  * `node:sqlite`, so the package loads in hosts that lack it, such as compiled OMP on Bun.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DatabasesError, type DatabasesErrorCode } from "./errors.ts";
@@ -26,6 +26,11 @@ export type ChildJob =
       readonly kind: "export";
       readonly path: string;
       readonly file: string;
+    }
+  | {
+      readonly kind: "import";
+      readonly path: string;
+      readonly fd: number;
     }
   | {
       readonly kind: "file";
@@ -97,13 +102,15 @@ export interface RunOptions {
 const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
 
 /**
- * Node flags for a job. A whole read gets the default heap, since its size is the caller's call.
+ * Whole reads and SQL dumps can exceed the heap budget for a single statement.
  *
  * @param job - The work.
  * @returns {string[]} Flags before the script.
  */
 function nodeFlags(job: ChildJob): string[] {
-  return job.kind === "read" ? ["--no-warnings"] : ["--no-warnings", "--max-old-space-size=512"];
+  return job.kind === "read" || job.kind === "import"
+    ? ["--no-warnings"]
+    : ["--no-warnings", "--max-old-space-size=512"];
 }
 
 /** Reads the child's answer line by line, so a whole read never needs one string for all rows. */
@@ -198,10 +205,11 @@ export function runChild(
   const script = childScript();
   return new Promise((resolve, reject) => {
     const cap = job.kind === "read" ? Number.POSITIVE_INFINITY : MAX_ANSWER_BYTES;
+    /** The fourth descriptor falls outside Node's three-pipe overload. */
     const child = spawn(nodeBinary(), [...nodeFlags(job), script], {
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: job.kind === "import" ? ["pipe", "pipe", "pipe", job.fd] : "pipe",
       env: { PATH: process.env["PATH"] ?? "", NODE_OPTIONS: "" },
-    });
+    }) as ChildProcessWithoutNullStreams;
     const reader = new AnswerReader();
     const errors: Uint8Array[] = [];
     let size = 0;

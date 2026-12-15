@@ -26,6 +26,7 @@ import { paramFromWire, toWire } from "./core/sqlite-wire.ts";
 import type { Cell } from "./core/types.ts";
 import { fitRows, toCell, type CellBudget } from "./core/values.ts";
 import { exportSqlite } from "./providers/sqlite-export.ts";
+import { importSqlite } from "./providers/sqlite-import.ts";
 
 /**
  * Collects stdin.
@@ -301,6 +302,10 @@ async function run(job: ChildJob): Promise<ChildResult[]> {
       exportSqlite(job.path),
       createWriteStream(job.file, { flags: "wx", mode: 0o600 }),
     );
+    return [];
+  }
+  if (job.kind === "import") {
+    importSqlite(job.path, 3);
     return [];
   }
   if (job.kind === "read") return runRead(job);

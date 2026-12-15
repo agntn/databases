@@ -10,6 +10,7 @@
 import { sanitizeLine } from "@agntn/tools";
 import { DatabasesError } from "./core/errors.ts";
 import { exportDatabase, type DatabaseExport } from "./export.ts";
+import { importDatabase, type DatabaseImport } from "./import.ts";
 import { MAX_ROWS } from "./core/limits.ts";
 import type { Provider } from "./core/provider.ts";
 import { listConnections, type NamedConnection } from "./core/reference.ts";
@@ -50,7 +51,7 @@ interface DatabaseInput {
   readonly database: string;
 }
 
-interface ExportInput extends DatabaseInput {
+interface DumpInput extends DatabaseInput {
   readonly file: string;
 }
 
@@ -61,7 +62,7 @@ interface ExportInput extends DatabaseInput {
  * @returns {Promise<ToolResult<DatabaseExport>>} The file receipt.
  */
 export async function exportSql(
-  input: ExportInput,
+  input: DumpInput,
   signal?: AbortSignal,
 ): Promise<ToolResult<DatabaseExport>> {
   const details = await withMessage(() =>
@@ -69,6 +70,26 @@ export async function exportSql(
   );
   return {
     content: [{ type: "text", text: `Saved ${details.bytes} bytes to ${shown(details.file)}` }],
+    details,
+  };
+}
+
+/**
+ * @param input - Database and trusted SQL file.
+ * @param signal - Cancellation.
+ * @returns {Promise<ToolResult<DatabaseImport>>} The file receipt.
+ */
+export async function importSql(
+  input: DumpInput,
+  signal?: AbortSignal,
+): Promise<ToolResult<DatabaseImport>> {
+  const details = await withMessage(() =>
+    importDatabase(input.database, { file: input.file, signal }),
+  );
+  return {
+    content: [
+      { type: "text", text: `Imported ${details.bytes} bytes from ${shown(details.file)}` },
+    ],
     details,
   };
 }

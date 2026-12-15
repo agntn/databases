@@ -77,6 +77,17 @@ describe("databases CLI", () => {
     expect(readFileSync(file, "utf8")).toBe("keep this");
   });
 
+  it("loads a whole SQL file and reports its size, not its contents", () => {
+    const file = `${fixture.path} two statements.sql`;
+    const database = `${fixture.path}.restored.db`;
+    const sql = "CREATE TABLE notes(body TEXT); INSERT INTO notes VALUES ('Łódź; ok');";
+    writeFileSync(file, sql);
+    const result = run("import", database, file, "--json");
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(JSON.parse(result.stdout)).toEqual({ file, bytes: Buffer.byteLength(sql) });
+    expect(readDirect(database, "SELECT body FROM notes")).toEqual([{ body: "Łódź; ok" }]);
+  });
+
   it("prints the usage without colors into a pipe", () => {
     const help = run("--help");
     const usage = run("query", "--help");
@@ -91,6 +102,7 @@ describe("databases CLI", () => {
       "explain",
       "execute",
       "export",
+      "import",
       "migrations",
       "mcp",
     ]) {

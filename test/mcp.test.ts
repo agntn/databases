@@ -44,6 +44,7 @@ describe("databases MCP server", () => {
       "databases_explain",
       "databases_execute",
       "databases_export",
+      "databases_import",
       "databases_migrations_status",
       "databases_migrations_create",
       "databases_migrations_apply",
@@ -57,20 +58,17 @@ describe("databases MCP server", () => {
       readOnlyHint: true,
       destructiveHint: false,
     });
-    expect(byName.get("databases_execute")?.annotations).toMatchObject({
-      readOnlyHint: false,
-      destructiveHint: true,
-    });
+    for (const name of ["databases_execute", "databases_import", "databases_migrations_apply"]) {
+      expect(byName.get(name)).toMatchObject({
+        annotations: { readOnlyHint: false, destructiveHint: true },
+      });
+    }
     expect(byName.get("databases_export")?.annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: false,
     });
     expect(byName.get("databases_migrations_status")?.annotations).toMatchObject({
       readOnlyHint: true,
-    });
-    expect(byName.get("databases_migrations_apply")?.annotations).toMatchObject({
-      readOnlyHint: false,
-      destructiveHint: true,
     });
     expect(byName.get("databases_query")?.inputSchema).toMatchObject({
       required: ["database", "sql"],
@@ -88,6 +86,16 @@ describe("databases MCP server", () => {
     });
     expect(text(result)).toBe(`Saved ${statSync(file).size} bytes to ${file}`);
     expect(JSON.stringify(result)).not.toContain("Linus");
+
+    const database = `${fixture.path}.restored.db`;
+    const restored = await client.callTool({
+      name: "databases_import",
+      arguments: { database, file },
+    });
+    expect(text(restored)).toBe(`Imported ${statSync(file).size} bytes from ${file}`);
+    expect(readDirect(database, "SELECT name FROM owners WHERE id = 2")).toEqual([
+      { name: "Linus" },
+    ]);
   });
 
   it("names configured connections without their passwords", async () => {
