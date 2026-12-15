@@ -2,7 +2,7 @@ import type { D1Client, D1Meta } from "./d1.ts";
 
 interface D1Statement<Statement> {
   bind(...values: readonly unknown[]): Statement;
-  all<T>(): Promise<{ results: T[] }>;
+  all<T>(): Promise<{ results: T[]; meta?: D1Meta }>;
   first<T>(): Promise<T | null>;
   run(): Promise<{ meta: D1Meta }>;
 }
@@ -93,6 +93,10 @@ export function createD1<Statement extends D1Statement<Statement>, Result>(
   };
   const client = {
     prepare,
+    async query<T>(sql: string, params?: readonly unknown[]) {
+      const { results, meta } = await prepare(sql, params).all<T>();
+      return { results, meta: meta ?? {} };
+    },
     async run(sql: string, params?: readonly unknown[]) {
       return (await prepare(sql, params).run()).meta;
     },

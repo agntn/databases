@@ -67,6 +67,10 @@ export function createD1(options: D1HttpOptions): D1Client {
   }
 
   return {
+    async query<T>(sql: string, params?: readonly Param[]) {
+      const { results, meta } = await query<T>(sql, params);
+      return { results: results ?? [], meta: meta ?? {} };
+    },
     async all<T>(sql: string, params?: readonly Param[]) {
       return (await query<T>(sql, params)).results ?? [];
     },

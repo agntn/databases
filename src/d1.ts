@@ -14,6 +14,15 @@ export interface D1Client<Value = Param> {
   /**
    * @param sql - One statement, including writes with RETURNING.
    * @param params - Values in placeholder order.
+   * @returns Rows and counters from the same execution.
+   */
+  query<T = Record<string, unknown>>(
+    sql: string,
+    params?: readonly Value[],
+  ): Promise<{ results: T[]; meta: D1Meta }>;
+  /**
+   * @param sql - One statement, including writes with RETURNING.
+   * @param params - Values in placeholder order.
    * @returns {Promise<T[]>} All rows, or an empty array.
    */
   all<T = Record<string, unknown>>(sql: string, params?: readonly Value[]): Promise<T[]>;
