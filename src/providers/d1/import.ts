@@ -4,10 +4,15 @@ import { DatabasesError } from "../../core/errors.ts";
 import type { DatabaseTarget } from "../../core/reference.ts";
 import { D1 } from "./index.ts";
 
+export interface ImportSource {
+  readonly size: number;
+  readonly stream: () => AsyncIterable<Uint8Array>;
+}
+
 const MAX_UPLOAD_BYTES = 5 * 1024 ** 3;
 const IMPORT_TIMEOUT_MS = 60 * 60_000;
 
-async function checksum(source: Readonly<Blob>, signal: AbortSignal): Promise<string> {
+async function checksum(source: ImportSource, signal: AbortSignal): Promise<string> {
   const hash = createHash("md5");
   try {
     for await (const chunk of source.stream()) {
@@ -35,22 +40,41 @@ function uploadUrl(link: string): string {
   return url.href;
 }
 
+function uploadBody(source: ImportSource): ReadableStream<Uint8Array> {
+  const chunks = source.stream()[Symbol.asyncIterator]();
+  return new ReadableStream(
+    {
+      async pull(controller) {
+        const chunk = await chunks.next();
+        if (chunk.done) controller.close();
+        else controller.enqueue(chunk.value);
+      },
+      async cancel() {
+        await chunks.return?.();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
 async function upload(
   link: string,
-  options: { readonly source: Readonly<Blob>; readonly etag: string; readonly signal: AbortSignal },
+  options: { readonly source: ImportSource; readonly etag: string; readonly signal: AbortSignal },
 ): Promise<void> {
   const url = uploadUrl(link);
   const { source, etag, signal } = options;
   let response: Response;
   try {
-    response = await fetch(url, {
+    const request: RequestInit & { duplex: "half" } = {
       method: "PUT",
       headers: { "Content-Length": String(source.size) },
-      body: source,
+      body: uploadBody(source),
+      duplex: "half",
       credentials: "omit",
       redirect: "error",
       signal,
-    });
+    };
+    response = await fetch(url, request);
     await response.body?.cancel();
   } catch {
     signal.throwIfAborted();
@@ -76,7 +100,7 @@ async function upload(
 
 async function ingest(
   target: DatabaseTarget,
-  options: { readonly source: Readonly<Blob>; readonly signal: AbortSignal },
+  options: { readonly source: ImportSource; readonly signal: AbortSignal },
 ): Promise<void> {
   const { source, signal } = options;
   const etag = await checksum(source, signal);
@@ -112,7 +136,7 @@ async function ingest(
 export async function importD1(
   target: DatabaseTarget,
   options: {
-    readonly source: Readonly<Blob>;
+    readonly source: ImportSource;
     readonly signal?: AbortSignal | undefined;
   },
 ): Promise<void> {

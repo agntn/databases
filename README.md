@@ -137,7 +137,12 @@ You can also use a named connection from `DATABASES_<NAME>_URL`. SQLite accepts 
 
 ## 🤖 Agents
 
-Give your agent the tools: `databases_providers`, `databases_schema_get`, `databases_table_sample`, `databases_query`, `databases_explain` and `databases_execute`. The whole database? `databases_export` saves it to disk, not to the chat. `databases_import` runs the file on SQLite or D1. Schema changes? `databases_migrations_status`, `databases_migrations_create` and `databases_migrations_apply`.
+Pick the tools your agent needs:
+
+- Inspect and read: `databases_providers`, `databases_schema_get`, `databases_table_sample`, `databases_query` and `databases_explain`.
+- Run one write: `databases_execute`.
+- The whole database? `databases_export` saves it to disk, not to the chat. `databases_import` runs the file on SQLite or D1.
+- Migrations: `databases_migrations_status`, `databases_migrations_create` and `databases_migrations_apply`.
 
 Named connections keep passwords out of the agent's transcript. The providers list shows passwords as `***`. The native Pi extension doesn't ask for confirmation before `databases_execute` or `databases_import`.
 

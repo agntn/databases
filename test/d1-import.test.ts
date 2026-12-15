@@ -95,9 +95,11 @@ it("uploads a SQLite export inside D1's transaction even when the child comes fi
     .mockResolvedValueOnce(reply(COMPLETE));
   expect(await importDatabase(TARGET, { file })).toEqual(dump);
   const etag = createHash("md5").update(sql).digest("hex");
-  const calls = request.mock.calls.map(([url, init]) => new Request(url, init));
+  const calls = request.mock.calls
+    .filter(([url]) => url !== SIGNED)
+    .map(([url, init]) => new Request(url, init));
   expect(await calls[0]?.json()).toEqual({ action: "init", etag });
-  expect(await calls[2]?.json()).toEqual({ action: "ingest", filename: UPLOAD.filename, etag });
+  expect(await calls[1]?.json()).toEqual({ action: "ingest", filename: UPLOAD.filename, etag });
 
   using restored = new DatabaseSync(":memory:");
   restored.exec("PRAGMA foreign_keys=ON; BEGIN;");

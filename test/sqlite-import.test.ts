@@ -43,6 +43,8 @@ describe("SQLite import", () => {
       code: "unsupported",
       provider: "d1",
     });
+    await expect(importDatabase(path, { file })).rejects.toThrow(/different text encodings/iu);
+    expect(readDirect(path, "SELECT name FROM sqlite_schema WHERE name = 'parent'")).toEqual([]);
     expect(await importDatabase(target, { file })).toEqual({ file, bytes: statSync(file).size });
     expect(readDirect(target, "PRAGMA encoding")).toEqual([{ encoding: "UTF-16le" }]);
     expect(readDirect(target, "SELECT * FROM joined")).toEqual([

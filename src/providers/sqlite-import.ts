@@ -2,6 +2,11 @@ import { readFileSync } from "node:fs";
 import { constants, DatabaseSync } from "node:sqlite";
 import { DatabasesError } from "../core/errors.ts";
 
+const BLOCKED_PRAGMAS: Readonly<Record<string, true>> = {
+  journal_mode: true,
+  writable_schema: true,
+};
+
 /**
  * SQLite parses the dump's transaction commands but only the caller can commit.
  * @param db - Connection inside the import transaction.
@@ -12,6 +17,7 @@ function runDump(db: DatabaseSync, sql: string): void {
   let wrapped = false;
   let ended = false;
   let refusal: string | undefined;
+  let encoding: string | undefined;
   const deny = (reason: string): number => {
     refusal = reason;
     return constants.SQLITE_DENY;
@@ -28,15 +34,20 @@ function runDump(db: DatabaseSync, sql: string): void {
     return deny("The dump can wrap its SQL in one BEGIN and COMMIT pair");
   };
   const afterCommit = "The dump contains SQL after COMMIT";
-  const pragma = (name: string | undefined): number => {
+  const pragma = (name: string, value: string | null): number => {
+    if (name === "encoding" && value) {
+      const requested = value.toLowerCase().replace("-", "");
+      if (encoding && encoding !== requested) return deny("The dump changes its text encoding");
+      encoding = requested;
+    }
     if (name === "foreign_keys" || name === "defer_foreign_keys") return constants.SQLITE_IGNORE;
-    if (name === "journal_mode" || name === "writable_schema") {
+    if (Object.hasOwn(BLOCKED_PRAGMAS, name)) {
       return deny(`The import can't change PRAGMA ${name}`);
     }
     return ended ? deny(afterCommit) : constants.SQLITE_OK;
   };
-  db.setAuthorizer((action, name) => {
-    if (action === constants.SQLITE_PRAGMA) return pragma(name?.toLowerCase());
+  db.setAuthorizer((action, name, value) => {
+    if (action === constants.SQLITE_PRAGMA) return pragma(name?.toLowerCase() ?? "", value);
     if (ended) return deny(afterCommit);
     if (action === constants.SQLITE_TRANSACTION) return transaction(name);
     if (action === constants.SQLITE_ATTACH || action === constants.SQLITE_DETACH) {
@@ -63,6 +74,18 @@ function runDump(db: DatabaseSync, sql: string): void {
     throw error;
   } finally {
     db.setAuthorizer(null);
+  }
+  if (encoding) checkEncoding(db, encoding);
+}
+
+function checkEncoding(db: DatabaseSync, encoding: string): void {
+  const actual = String(db.prepare("PRAGMA encoding").get()?.encoding)
+    .toLowerCase()
+    .replace("-", "");
+  if (actual !== encoding && !(encoding === "utf16" && actual.startsWith("utf16"))) {
+    throw new DatabasesError("The dump and the SQLite database use different text encodings", {
+      code: "refused",
+    });
   }
 }
 
