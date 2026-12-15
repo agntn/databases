@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "agntn-databases",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "20118cf6-5062-4d02-859e-c751cc4190ee",
     },
   ],
   "routes": [{ "pattern": "databases.agntn.dev", "custom_domain": true }],
@@ -37,7 +37,7 @@
     "d1_databases": [
       {
         "binding": "DB",
-        "database_id": "00000000-0000-0000-0000-000000000000",
+        "database_id": "b14e34e7-315c-4774-a581-9c0cde3827b0",
       },
     ],
   },
