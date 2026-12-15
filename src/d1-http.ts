@@ -1,6 +1,6 @@
 import { DatabasesError } from "./core/errors.ts";
 import type { Param } from "./core/types.ts";
-import { readEnvelope, send, UUID } from "./d1-rest.ts";
+import { type D1Status, envelopeError, readEnvelope, send, UUID } from "./d1-rest.ts";
 import type { D1Client, D1Meta } from "./d1.ts";
 
 export interface D1HttpOptions {
@@ -9,8 +9,7 @@ export interface D1HttpOptions {
   readonly apiToken: string;
 }
 
-interface QueryResult<T> {
-  readonly success?: boolean;
+interface QueryResult<T> extends D1Status {
   readonly results?: T[];
   readonly meta?: D1Meta;
 }
@@ -55,11 +54,14 @@ export function createD1(options: D1HttpOptions): D1Client {
     const response = await send(credential, { path, body: { sql, params } });
     const results = await readEnvelope<readonly QueryResult<T>[]>(response);
     const result = results?.[0];
-    if (!result || result.success === false || results.length !== 1) {
+    if (!result || results.length !== 1) {
       throw new DatabasesError("Expected one successful D1 statement result", {
         code: "query",
         provider: "d1",
       });
+    }
+    if (result.success === false || result.errors?.length || result.error) {
+      throw envelopeError(result);
     }
     return result;
   }

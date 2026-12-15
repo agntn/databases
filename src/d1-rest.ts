@@ -4,10 +4,14 @@ import { STATEMENT_TIMEOUT_MS } from "./core/limits.ts";
 const API = "https://api.cloudflare.com/client/v4";
 export const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
 
-interface Envelope<T> {
+export interface D1Status {
   readonly success?: boolean;
-  readonly result?: T;
   readonly errors?: readonly { readonly code?: number; readonly message?: string }[];
+  readonly error?: string;
+}
+
+interface Envelope<T> extends D1Status {
+  readonly result?: T;
 }
 
 interface Credentials {
@@ -66,7 +70,12 @@ export async function send(
  */
 export async function readEnvelope<T>(response: Response): Promise<T> {
   const envelope = ((await response.json().catch(() => undefined)) ?? {}) as Envelope<T>;
-  if (response.ok && envelope.success !== false && envelope.result !== undefined) {
+  if (
+    response.ok &&
+    envelope.success !== false &&
+    !envelope.errors?.length &&
+    envelope.result !== undefined
+  ) {
     return envelope.result;
   }
   throw envelopeError(envelope, response.status);
@@ -76,14 +85,16 @@ export async function readEnvelope<T>(response: Response): Promise<T> {
  * A failed envelope as one error.
  *
  * @param envelope - Parsed body, empty when it didn't parse.
- * @param status - HTTP status.
+ * @param status - HTTP status, omitted for a failed SQL statement.
  * @returns {DatabasesError} The error.
  */
-function envelopeError(envelope: Readonly<Envelope<unknown>>, status: number): DatabasesError {
-  return new DatabasesError(reasonOf(envelope) || `D1 answered HTTP ${status}`, {
-    code: STATUS_CODES[status] ?? "query",
+export function envelopeError(envelope: D1Status, status?: number): DatabasesError {
+  const engineCode = envelope.errors?.[0]?.code ?? status;
+  const fallback = status ? `D1 answered HTTP ${status}` : "D1 statement failed";
+  return new DatabasesError(reasonOf(envelope) || fallback, {
+    code: status ? (STATUS_CODES[status] ?? "query") : "query",
     provider: "d1",
-    engineCode: String(envelope.errors?.[0]?.code ?? status),
+    ...(engineCode === undefined ? {} : { engineCode: String(engineCode) }),
   });
 }
 
@@ -93,8 +104,9 @@ function envelopeError(envelope: Readonly<Envelope<unknown>>, status: number): D
  * @param envelope - Parsed body, empty when it didn't parse.
  * @returns {string} The reasons, or an empty string.
  */
-function reasonOf(envelope: Readonly<Envelope<unknown>>): string {
-  return (envelope.errors ?? [])
+function reasonOf(envelope: D1Status): string {
+  const errors = envelope.errors?.length ? envelope.errors : [{ message: envelope.error }];
+  return errors
     .slice(0, 5)
     .map((error) => (error.message ?? "").slice(0, 500).replaceAll(/[\p{Cc}\p{Cf}]/gu, " "))
     .filter(Boolean)

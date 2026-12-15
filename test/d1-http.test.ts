@@ -64,6 +64,19 @@ it("refuses a second statement before either write reaches D1", async () => {
   expect(await db.run(`${write} -- ;`)).toEqual({ changes: 1 });
 });
 
+it("keeps the D1 failure code whether the envelope or statement reports it", async () => {
+  const errors = [{ code: 7500, message: "D1_ERROR:\nmissing table" }];
+  const failed = { success: false };
+  for (const body of [{ errors, result: [failed] }, { result: [{ ...failed, errors }] }]) {
+    vi.stubGlobal("fetch", async () => Response.json({ success: true, ...body }));
+    await expect(createD1(options).run("DELETE FROM missing")).rejects.toMatchObject({
+      code: "query",
+      engineCode: "7500",
+      message: "D1_ERROR: missing table",
+    });
+  }
+});
+
 it("rejects failed statements even in a successful HTTP response", async () => {
   vi.stubGlobal("fetch", async () =>
     Response.json({ success: true, result: [{ success: false }] }),
