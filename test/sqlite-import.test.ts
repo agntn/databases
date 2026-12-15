@@ -77,6 +77,26 @@ COMMIT;');
     ]);
   });
 
+  it("checks a child row after the dump creates its parent table", async () => {
+    const { path, file } = fixture();
+    const target = `${path}.new.db`;
+    const tables = `
+      PRAGMA foreign_keys=OFF;
+      BEGIN;
+      CREATE TABLE child(parent_id INTEGER REFERENCES parent(id));
+      INSERT INTO child VALUES (7);
+      CREATE TABLE parent(id INTEGER PRIMARY KEY);
+    `;
+    writeFileSync(file, `${tables}COMMIT;`);
+    await expect(importDatabase(target, { file })).rejects.toThrow(/foreign key/iu);
+    expect(readDirect(target, "SELECT name FROM sqlite_schema")).toEqual([]);
+
+    writeFileSync(file, `${tables}INSERT INTO parent VALUES (7); COMMIT;`);
+    await importDatabase(target, { file });
+    expect(readDirect(target, "SELECT parent_id FROM child")).toEqual([{ parent_id: 7 }]);
+    expect(readDirect(target, "PRAGMA foreign_key_check")).toEqual([]);
+  });
+
   it("defers foreign keys until the whole file has run", async () => {
     const { path, file } = fixture();
     writeFileSync(

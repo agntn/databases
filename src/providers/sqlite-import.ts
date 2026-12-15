@@ -90,7 +90,7 @@ function checkEncoding(db: DatabaseSync, encoding: string): void {
 }
 
 /**
- * Tables in a dump can precede the rows they reference. Check those keys at commit.
+ * A fresh dump can insert rows before the referenced table even exists.
  * @param path - Destination database, created if missing.
  * @param file - Descriptor for the inspected SQL dump.
  */
@@ -101,7 +101,16 @@ export function importSqlite(path: string, file: number): void {
   }
   using db = new DatabaseSync(path, { timeout: 5000, enableForeignKeyConstraints: true });
   db.enableDefensive(true);
+  const empty = !db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get();
+  if (empty) db.exec("PRAGMA foreign_keys=OFF");
   db.exec("BEGIN IMMEDIATE; PRAGMA defer_foreign_keys=ON");
   runDump(db, sql);
+  if (empty) {
+    const check = db.prepare("PRAGMA foreign_key_check");
+    check.setReadBigInts(true);
+    if (check.get()) {
+      throw new DatabasesError("The dump leaves a broken foreign key", { code: "query" });
+    }
+  }
   db.exec("COMMIT");
 }
