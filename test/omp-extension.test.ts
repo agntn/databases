@@ -44,6 +44,7 @@ describe("omp databases extension", () => {
     expect(host.labels).toEqual(["Databases"]);
     expect(host.tool("databases_query").approval).toBe("read");
     expect(host.tool("databases_execute").approval).not.toBe("read");
+    expect(host.tool("databases_export").approval).not.toBe("read");
   });
 
   it("hands OMP the shared schema and refuses what it rejects", async () => {

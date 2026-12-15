@@ -23,6 +23,11 @@ export interface ChildStep {
 
 export type ChildJob =
   | {
+      readonly kind: "export";
+      readonly path: string;
+      readonly file: string;
+    }
+  | {
       readonly kind: "file";
       readonly path: string;
       readonly write: boolean;

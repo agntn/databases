@@ -53,6 +53,11 @@
       "effect": "destructive"
     },
     {
+      "name": "databases_export",
+      "title": "Export Database",
+      "effect": "write"
+    },
+    {
       "name": "databases_migrations_status",
       "title": "Get Migration Status",
       "effect": "read"

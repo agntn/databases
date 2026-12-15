@@ -89,6 +89,7 @@ The bare `databases` command comes from `pnpm add -g @agntn/databases`, or use `
 | `query <database> <sql>`    | Run one read-only statement (`sql` can be `-` for stdin)       |
 | `explain <database> <sql>`  | Plan of one statement                                          |
 | `execute <database> <sql>`  | Run one statement that may write                               |
+| `export <database> <file>`  | Save a whole SQLite or D1 database to a new SQL file           |
 | `migrations <command>`      | Create, check and apply `.sql` migrations                      |
 | `mcp`                       | Run the MCP server over stdio                                  |
 
@@ -135,7 +136,7 @@ You can also use a named connection from `DATABASES_<NAME>_URL`. SQLite accepts 
 
 ## 🤖 Agents
 
-Give your agent the tools: `databases_providers`, `databases_schema_get`, `databases_table_sample`, `databases_query`, `databases_explain` and `databases_execute`. Schema changes? `databases_migrations_status`, `databases_migrations_create` and `databases_migrations_apply`. Named connections keep passwords out of the agent's transcript. The providers list shows passwords as `***`. The native Pi extension does not ask for confirmation before `databases_execute`.
+Give your agent the tools: `databases_providers`, `databases_schema_get`, `databases_table_sample`, `databases_query`, `databases_explain` and `databases_execute`. The whole database? `databases_export` saves it to disk, not to the chat. Schema changes? `databases_migrations_status`, `databases_migrations_create` and `databases_migrations_apply`. Named connections keep passwords out of the agent's transcript. The providers list shows passwords as `***`. The native Pi extension does not ask for confirmation before `databases_execute`.
 
 ```bash
 pi install npm:@agntn/databases

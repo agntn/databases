@@ -3,6 +3,7 @@ export { DatabasesError, UnknownProviderError } from "./core/errors.ts";
 export type { DatabasesErrorCode, DatabasesErrorOptions } from "./core/errors.ts";
 export { create, listProviders, open, providers, register } from "./core/registry.ts";
 export { Provider } from "./core/provider.ts";
+export { exportDatabase, type DatabaseExport, type ExportOptions } from "./export.ts";
 export { compareD1Schema } from "./providers/d1/schema.ts";
 export type { D1SchemaDifference } from "./providers/d1/schema.ts";
 export type { ProviderConstructor, ProviderMeta } from "./core/provider.ts";

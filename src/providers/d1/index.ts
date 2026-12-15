@@ -85,6 +85,13 @@ interface Session {
   readonly database: string;
 }
 
+interface ExportStatus {
+  readonly status?: string;
+  readonly success?: boolean;
+  readonly at_bookmark?: string;
+  readonly result?: { readonly signed_url?: string };
+}
+
 /**
  * Finds a Cloudflare token and account through `@agntn/credentials`.
  *
@@ -262,6 +269,18 @@ export class D1 extends Provider {
       const budget: CellBudget = { cut: false };
       return (result.results?.rows ?? []).map((row) => row.map((value) => toCell(value, budget)));
     };
+  }
+
+  async pollExport(
+    bookmark: string | undefined,
+    signal: AbortSignal,
+  ): Promise<ExportStatus | null> {
+    const session = await this.#open(signal);
+    return this.#request<ExportStatus | null>(session.credential, {
+      path: `/d1/database/${session.database}/export`,
+      body: { output_format: "polling", current_bookmark: bookmark },
+      signal,
+    });
   }
 
   tables(options: SchemaOptions = {}): Promise<TableSummary[]> {
