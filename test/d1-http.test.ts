@@ -49,6 +49,21 @@ it("distinguishes no match from a write with zero changes", async () => {
   expect(await db.run(sql)).toEqual({ changes: 0 });
 });
 
+it("refuses a second statement before either write reaches D1", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const db = createD1(options);
+  const write = "UPDATE tracks SET title = 'It''s; live'; /* -- */";
+  for (const method of ["run", "first", "all"] as const) {
+    await expect(db[method](`${write} -- ;\nDELETE FROM tracks`)).rejects.toMatchObject({
+      code: "refused",
+    });
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  fetch.mockResolvedValue(Response.json({ success: true, result: [{ meta: { changes: 1 } }] }));
+  expect(await db.run(`${write} -- ;`)).toEqual({ changes: 1 });
+});
+
 it("rejects failed statements even in a successful HTTP response", async () => {
   vi.stubGlobal("fetch", async () =>
     Response.json({ success: true, result: [{ success: false }] }),

@@ -15,6 +15,26 @@ interface QueryResult<T> {
   readonly meta?: D1Meta;
 }
 
+/** Quoted semicolons are data. Doubled quotes start an adjacent span. */
+const SQL_TOKEN =
+  /--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|;|[^\t\n\f\r ]/gu;
+
+function checkSingle(sql: string): void {
+  if (!sql.includes(";")) return;
+  let ended = false;
+  for (const [token] of sql.matchAll(SQL_TOKEN)) {
+    if (token.startsWith("--") || token.startsWith("/*")) continue;
+    if (token === ";") {
+      ended = true;
+    } else if (ended) {
+      throw new DatabasesError("Send one D1 statement per HTTP call", {
+        code: "refused",
+        provider: "d1",
+      });
+    }
+  }
+}
+
 /**
  * @param options - Cloudflare account, database UUID and API token.
  * @returns {D1Client} A client for trusted application SQL over HTTP.
@@ -31,6 +51,7 @@ export function createD1(options: D1HttpOptions): D1Client {
   const path = `/d1/database/${options.databaseId}/query`;
 
   async function query<T>(sql: string, params: readonly Param[] = []): Promise<QueryResult<T>> {
+    checkSingle(sql);
     const response = await send(credential, { path, body: { sql, params } });
     const results = await readEnvelope<readonly QueryResult<T>[]>(response);
     const result = results?.[0];
