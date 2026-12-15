@@ -3,12 +3,49 @@ import type { D1Client, D1Meta } from "./d1.ts";
 const counters = ["rows_read", "rows_written", "duration"] as const;
 type Counter = (typeof counters)[number];
 
+/** Never forward SQL to a caller's own record() implementation. */
+const observers = new WeakMap<Readonly<D1Costs>, (sql: string) => void>();
+
+class Repeats {
+  readonly #groups = new Map<string, { firstCall: number; calls: number }>();
+  #skipped = 0;
+
+  add(sql: string, call: number) {
+    if (sql.length > 4096) {
+      this.#skipped++;
+      return;
+    }
+    const group = this.#groups.get(sql);
+    if (group) group.calls++;
+    else if (this.#groups.size < 64) this.#groups.set(sql, { firstCall: call, calls: 1 });
+    else this.#skipped++;
+  }
+
+  snapshot() {
+    const groups = [];
+    for (const group of this.#groups.values()) {
+      if (group.calls > 1) groups.push({ ...group });
+    }
+    return { groups, skipped: this.#skipped };
+  }
+}
+
 /** Keep one per request, even when requests share a binding. */
 export class D1Costs {
   #calls = 0;
   #statements = 0;
   readonly #totals = { rows_read: 0, rows_written: 0, duration: 0 };
   readonly #incomplete = new Set<Counter>();
+  readonly #repeats?: Repeats;
+
+  /** @param options - Set `repeats` to spot separate calls with identical SQL. */
+  constructor(options?: { readonly repeats?: boolean }) {
+    if (options?.repeats) {
+      const repeats = new Repeats();
+      this.#repeats = repeats;
+      observers.set(this, (sql) => repeats.add(sql, this.#calls));
+    }
+  }
 
   /** @returns {object} Totals in D1's units, with any partial sums named in `incomplete`. */
   snapshot() {
@@ -17,6 +54,7 @@ export class D1Costs {
       statements: this.#statements,
       ...this.#totals,
       incomplete: [...this.#incomplete],
+      ...(this.#repeats && { repeats: this.#repeats.snapshot() }),
     };
   }
 
@@ -137,6 +175,7 @@ export function createD1<Statement extends D1Statement<Statement>, Result>(
   binding: Binding<Statement> | BatchBinding<Statement, Result>,
   costs?: Readonly<D1Costs>,
 ) {
+  const observe = costs && observers.get(costs);
   const prepare: BindingClient<Statement>["prepare"] = (sql, params) => {
     const statement = binding.prepare(sql);
     return params?.length ? statement.bind(...bindValues(params)) : statement;
@@ -144,6 +183,7 @@ export function createD1<Statement extends D1Statement<Statement>, Result>(
   async function all<T>(sql: string, params?: readonly unknown[]) {
     const result = await prepare(sql, params).all<T>();
     costs?.record(result);
+    observe?.(sql);
     return result;
   }
   const client = {
@@ -155,6 +195,7 @@ export function createD1<Statement extends D1Statement<Statement>, Result>(
     async run(sql: string, params?: readonly unknown[]) {
       const result = await prepare(sql, params).run();
       costs?.record(result);
+      observe?.(sql);
       return result.meta;
     },
     async all<T>(sql: string, params?: readonly unknown[]) {
