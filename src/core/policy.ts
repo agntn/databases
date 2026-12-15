@@ -1,11 +1,9 @@
 /**
  * The read-only policy for SQLite and D1, enforced by SQLite's own compiler.
  *
- * `setAuthorizer` sees every table, column, pragma and function a statement touches while it is
- * prepared, before a single row is read. Anything outside a short list of reads is denied, so a
- * writable CTE, an `ATTACH` or a `PRAGMA` that sets something fails to prepare. No regex over the
- * SQL decides it. D1 has no read-only mode of its own, so its statements are prepared against an
- * empty replica of the remote schema under the same authorizer before they are sent.
+ * SQLite checks most actions as it prepares a statement. Some, like the pragma behind
+ * `pragma_optimize`, wait until the first step. D1 gets no such step here: we only prepare
+ * the statement against an empty copy of the remote schema before sending it.
  */
 
 import { constants, type DatabaseSync, type StatementSync } from "node:sqlite";
@@ -140,7 +138,7 @@ function decide(action: number, first: string | null, second: string | null): nu
 }
 
 /**
- * Makes every later `prepare` on this connection refuse anything but a read.
+ * Allows only reads on this connection.
  *
  * @param db - Connection to guard.
  */

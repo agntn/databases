@@ -120,6 +120,24 @@ function runFile(job: Extract<ChildJob, { kind: "file" }>): ChildResult[] {
 }
 
 /**
+ * SQLite registers the pragma module on first use. A table, view or CTE with the same name doesn't.
+ *
+ * @param db - Fresh schema copy after preparing one read.
+ */
+function refuseOptimize(db: DatabaseSync): void {
+  for (const row of db.prepare("PRAGMA module_list").iterate()) {
+    if (String(row.name).toLowerCase() === "pragma_optimize") {
+      throw new DatabasesError(
+        "Refused: pragma_optimize can write statistics. Use execute instead",
+        {
+          code: "refused",
+        },
+      );
+    }
+  }
+}
+
+/**
  * Prepares a statement against an empty copy of a schema, for an engine without a read-only mode.
  * Creating the copy runs unguarded; the statement itself is prepared under the read guard.
  *
@@ -138,6 +156,7 @@ function runCheck(job: Extract<ChildJob, { kind: "check" }>): ChildResult[] {
     }
     if (!job.write) guardReads(db);
     const statement = prepareOne(db, job.sql, job.write ? "write" : "read");
+    if (!job.write) refuseOptimize(db);
     return [{ columns: columnsOf(statement), rows: [], more: false, cut: false }];
   } finally {
     db.close();

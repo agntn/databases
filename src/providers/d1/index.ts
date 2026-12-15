@@ -53,7 +53,8 @@ import { fitRows, toCell, type CellBudget } from "../../core/values.ts";
 /** D1 keeps its own state in `_cf_` tables, which it never lets a query touch. */
 const HIDDEN = /^_cf_/u;
 
-const SCHEMA = `SELECT sql FROM sqlite_schema
+const SCHEMA = `SELECT sql, name = 'pragma_optimize' COLLATE NOCASE AND type IN ('table', 'view') AS shadows_optimize
+FROM sqlite_schema
 WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\'
 ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END`;
 
@@ -205,7 +206,7 @@ export class D1 extends Provider {
   }
 
   /**
-   * `CREATE` statements of the remote schema, cached for a minute.
+   * Cache the schema for a minute unless dropping a table could turn a read into `PRAGMA optimize`.
    *
    * @param signal - Cancellation.
    * @returns {Promise<string[]>} The statements, tables first.
@@ -215,9 +216,11 @@ export class D1 extends Provider {
     const key = `${session.credential.accountId}/${session.database}`;
     const cached = schemas.get(key);
     if (cached && Date.now() - cached.at < SCHEMA_TTL_MS) return cached.statements;
-    const statements = this.#raw(SCHEMA, [], signal).then((result) =>
-      (result.results?.rows ?? []).map((row) => String(row[0])),
-    );
+    const statements = this.#raw(SCHEMA, [], signal).then((result) => {
+      const rows = result.results?.rows ?? [];
+      if (rows.some((row) => row[1] === 1)) schemas.delete(key);
+      return rows.map((row) => String(row[0]));
+    });
     schemas.set(key, { at: Date.now(), statements });
     statements.catch(() => schemas.delete(key));
     return statements;

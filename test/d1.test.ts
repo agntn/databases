@@ -38,11 +38,11 @@ function raw(columns: string[], rows: unknown[][], meta: object = {}): Response 
 /** Canned answers by the start of the statement, the first match wins. */
 const ROUTES: readonly (readonly [(sql: string) => boolean, () => Response])[] = [
   [
-    (sql) => sql.startsWith("SELECT sql FROM sqlite_schema"),
+    (sql) => sql.startsWith("SELECT sql,") && sql.includes("FROM sqlite_schema"),
     () =>
       raw(
-        ["sql"],
-        SCHEMA.map((statement) => [statement]),
+        ["sql", "shadows_optimize"],
+        SCHEMA.map((statement) => [statement, 0]),
       ),
   ],
   [
@@ -152,12 +152,50 @@ describe("the d1 provider", () => {
     "SELECT 1; DELETE FROM lessons",
     "DROP TABLE notes",
     "PRAGMA foreign_keys = off",
+    "PRAGMA optimize",
+    "SELECT * FROM pragma_optimize",
+    "SELECT * FROM pragma_optimize(2)",
+    "SELECT count(*) FROM pragma_optimize",
+    'SELECT * FROM main."Pragma_Optimize" AS p',
     "VACUUM",
   ])("refuses %j without sending it", async (sql) => {
     const db = await open(`d1:${DATABASE}`);
 
     expect(await failure(db.query(sql))).toBe("refused");
     expect(sent.filter((request) => request.sql === sql)).toEqual([]);
+  });
+
+  it("keeps the schema cached when only a column is named pragma_optimize", async () => {
+    const db = await open("d1:33333333-3333-3333-3333-333333333333");
+    vi.mocked(fetch).mockResolvedValueOnce(
+      raw(["sql", "shadows_optimize"], [["CREATE TABLE stats (pragma_optimize TEXT)", 0]]),
+    );
+    const sql = "SELECT pragma_optimize FROM stats";
+    await db.query(sql);
+    await db.query(sql);
+    expect(sent.map((request) => request.sql)).toEqual([sql, sql]);
+  });
+
+  it("reads a table named pragma_optimize but stops once the table is gone", async () => {
+    const db = await open("d1:22222222-2222-3333-4444-555555555555");
+    const sql = "SELECT * FROM pragma_optimize";
+    vi.mocked(fetch).mockResolvedValueOnce(
+      raw(["sql", "shadows_optimize"], [["CREATE TABLE Pragma_Optimize (optimize TEXT)", 1]]),
+    );
+    await db.query(sql);
+    expect(sent.at(-1)?.sql).toBe(sql);
+
+    expect(await failure(db.query(sql))).toBe("refused");
+    expect(sent.filter((request) => request.sql === sql)).toHaveLength(1);
+  });
+
+  it.each([
+    "SELECT name, 'pragma_optimize' FROM pragma_table_info('notes')",
+    "WITH pragma_optimize AS (SELECT 1 AS x) SELECT count(*) FROM pragma_optimize",
+  ])("lets %j through without calling the optimize pragma", async (sql) => {
+    const db = await open(`d1:${DATABASE}`);
+    await db.query(sql);
+    expect(sent.some((request) => request.sql === sql)).toBe(true);
   });
 
   it("refuses a statement that doesn't fit the schema without sending it", async () => {
