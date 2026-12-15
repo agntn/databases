@@ -84,6 +84,30 @@ describe("SQLite export", () => {
     expect(item.get()).toEqual({ big: 9_007_199_254_740_993n, data: Uint8Array.of(0, 255) });
   });
 
+  it("restores finite REALs exactly, including values next to powers of two", async () => {
+    const { path, file } = fixture();
+    using source = new DatabaseSync(path);
+    source.exec("CREATE TABLE measurements (value)");
+    const insert = source.prepare("INSERT INTO measurements VALUES (?)");
+    const values = [
+      4.197293416361744e259,
+      Number.MAX_VALUE,
+      Number.MIN_VALUE,
+      -0.1,
+      1.5,
+      2 ** 53,
+      -(2 ** 32),
+    ];
+    for (const value of values) insert.run(value);
+    await exportDatabase(path, { file });
+    using restored = new DatabaseSync(":memory:");
+    restored.exec(readFileSync(file, "utf8"));
+    const rows = restored
+      .prepare("SELECT value, typeof(value) AS type FROM measurements ORDER BY rowid")
+      .all();
+    expect(rows).toEqual(values.map((value) => ({ value, type: "real" })));
+  });
+
   it("does not leave a partial dump of a virtual table or its shadow tables", async () => {
     const { path, file } = fixture();
     using source = new DatabaseSync(path);

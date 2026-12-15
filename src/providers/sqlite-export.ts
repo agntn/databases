@@ -45,13 +45,34 @@ function projection(column: string): string {
   return `CASE typeof(${column}) WHEN 'text' THEN CAST(${column} AS BLOB) WHEN 'real' THEN ${column} ELSE quote(${column}) END`;
 }
 
+/**
+ * Older SQLite parsers can round decimal literals one bit off.
+ * @param value - A SQLite REAL.
+ * @returns {string} An exact integer scaled by powers of two.
+ */
+function realLiteral(value: number): string {
+  if (!Number.isFinite(value)) return value < 0 ? "-1e999" : "1e999";
+  if (Object.is(value, -0)) return "-0.0";
+  if (Number.isSafeInteger(value)) return `${value}.0`;
+
+  let exponent = Math.max(-1074, Math.floor(Math.log2(Math.abs(value))) - 52);
+  let significand = value / 2 ** exponent;
+  /** log2 can round up just below a power of two. */
+  if (!Number.isInteger(significand)) {
+    significand *= 2;
+    exponent -= 1;
+  }
+  let sql = `${significand}*1.0`;
+  const operator = exponent < 0 ? "/" : "*";
+  for (let bits = Math.abs(exponent); bits > 0; bits -= 52) {
+    sql += `${operator}${2 ** Math.min(bits, 52)}`;
+  }
+  return sql;
+}
+
 function literal(value: string | number | Uint8Array, utf8: boolean): string {
   if (typeof value === "string") return value;
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) return value < 0 ? "-1e999" : "1e999";
-    if (Object.is(value, -0)) return "-0.0";
-    return value.toExponential();
-  }
+  if (typeof value === "number") return realLiteral(value);
   const bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
   if (utf8 && !bytes.includes(0) && isUtf8(bytes)) {
     return `'${bytes.toString().replaceAll("'", "''")}'`;
