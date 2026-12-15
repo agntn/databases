@@ -1,5 +1,5 @@
-import { DatabasesError, type DatabasesErrorCode } from "./core/errors.ts";
-import { STATEMENT_TIMEOUT_MS } from "./core/limits.ts";
+import { DatabasesError, type DatabasesErrorCode } from "../../core/errors.ts";
+import { STATEMENT_TIMEOUT_MS } from "../../core/limits.ts";
 
 const API = "https://api.cloudflare.com/client/v4";
 export const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;

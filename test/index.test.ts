@@ -24,6 +24,7 @@ describe("@agntn/databases", () => {
       "STATEMENT_TIMEOUT_MS",
       "UnknownProviderError",
       "applyMigrations",
+      "compareD1Schema",
       "connectionVariable",
       "create",
       "createMigration",

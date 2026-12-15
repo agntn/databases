@@ -1,4 +1,4 @@
-import type { Param } from "./core/types.ts";
+import type { Param } from "../../core/types.ts";
 
 /** D1 can omit counters. Zero is a reported value. */
 export interface D1Meta {

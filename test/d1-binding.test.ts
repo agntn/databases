@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { expect, expectTypeOf, it } from "vite-plus/test";
-import { createD1, D1Costs } from "../src/d1-binding.ts";
-import type { D1Client } from "../src/d1.ts";
+import { createD1, D1Costs } from "../src/providers/d1/binding.ts";
+import type { D1Client } from "../src/providers/d1/client.ts";
 import { localD1 } from "./local-d1.ts";
 
 class Statement {

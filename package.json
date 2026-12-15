@@ -42,16 +42,16 @@
       "import": "./dist/ai.mjs"
     },
     "./d1": {
-      "types": "./dist/d1.d.mts",
-      "import": "./dist/d1.mjs"
+      "types": "./dist/providers/d1/client.d.mts",
+      "import": "./dist/providers/d1/client.mjs"
     },
     "./d1/binding": {
-      "types": "./dist/d1-binding.d.mts",
-      "import": "./dist/d1-binding.mjs"
+      "types": "./dist/providers/d1/binding.d.mts",
+      "import": "./dist/providers/d1/binding.mjs"
     },
     "./d1/http": {
-      "types": "./dist/d1-http.d.mts",
-      "import": "./dist/d1-http.mjs"
+      "types": "./dist/providers/d1/http.d.mts",
+      "import": "./dist/providers/d1/http.mjs"
     },
     "./mcp": {
       "types": "./dist/mcp.d.mts",

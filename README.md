@@ -117,6 +117,8 @@ Import `createD1` from `@agntn/databases/d1/binding` for `createD1(env.DB)` or `
 
 Already have a Drizzle schema? [Pass the same `env.DB` to `drizzle()` and `createD1()`](test/d1-drizzle.test.ts). No need to teach TypeScript your tables twice.
 
+Wrangler remembers running the migration. Does D1 still have the index? Import `compareD1Schema` from `@agntn/databases` and call `await compareD1Schema("./expected.db", client)` with your SQLite file and D1 client. It compares tables, columns, indexes and foreign keys, skipping D1 and Wrangler bookkeeping. Even spacing counts in table and index SQL.
+
 [Library](https://databases.agntn.dev/guide/library) · [Migrations](https://databases.agntn.dev/guide/migrations) · [Connections](https://databases.agntn.dev/guide/connections) · [Read-only](https://databases.agntn.dev/guide/read-only)
 
 ## 🗺️ Providers

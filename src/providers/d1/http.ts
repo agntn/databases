@@ -1,7 +1,7 @@
-import { DatabasesError } from "./core/errors.ts";
-import type { Param } from "./core/types.ts";
-import { type D1Status, envelopeError, readEnvelope, send, UUID } from "./d1-rest.ts";
-import type { D1Client, D1Meta } from "./d1.ts";
+import { DatabasesError } from "../../core/errors.ts";
+import type { Param } from "../../core/types.ts";
+import { type D1Status, envelopeError, readEnvelope, send, UUID } from "./rest.ts";
+import type { D1Client, D1Meta } from "./client.ts";
 
 export interface D1HttpOptions {
   readonly accountId: string;

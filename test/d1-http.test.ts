@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { createD1 } from "../src/d1-http.ts";
+import { createD1 } from "../src/providers/d1/http.ts";
 
 const options = {
   accountId: "0123456789abcdef0123456789abcdef",
