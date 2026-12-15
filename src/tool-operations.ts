@@ -545,7 +545,7 @@ function statusLines(status: MigrationStatus | CloudflareMigrationStatus): strin
   }
   if (status.missing.length > 0) {
     lines.push(
-      `Recorded but no file left: ${status.missing.map((m) => shown(m.name)).join(", ")}.`,
+      `Recorded names with no matching top-level .sql file: ${status.missing.map((m) => shown(m.name)).join(", ")}.`,
     );
   }
   const advice = statusAdvice(status);
