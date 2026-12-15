@@ -115,6 +115,8 @@ Import `read` from `@agntn/databases/sqlite` to read SQLite rows with whole valu
 
 Import `createD1` from `@agntn/databases/d1/binding` for `createD1(env.DB)` or `@agntn/databases/d1/http` for `createD1({ accountId, databaseId, apiToken })`. Use `first<T>()` for one row, `all<T>()` for all of them and `run()` for metadata. Need two writes or neither? The binding also has `batch()`.
 
+Already have a Drizzle schema? [Pass the same `env.DB` to `drizzle()` and `createD1()`](test/d1-drizzle.test.ts). No need to teach TypeScript your tables twice.
+
 [Library](https://databases.agntn.dev/guide/library) · [Migrations](https://databases.agntn.dev/guide/migrations) · [Connections](https://databases.agntn.dev/guide/connections) · [Read-only](https://databases.agntn.dev/guide/read-only)
 
 ## 🗺️ Providers

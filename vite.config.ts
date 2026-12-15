@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import oxfmt from "@agntn/ox/oxfmt";
 import oxlint from "@agntn/ox/oxlint";
 import { defineConfig } from "vite-plus";
@@ -40,6 +41,7 @@ export default defineConfig({
     ignorePatterns: ["dist", "docs"],
   },
   test: {
+    alias: { "@agntn/databases/d1/binding": join(import.meta.dirname, "src/d1-binding.ts") },
     include: ["test/**/*.test.ts"],
     setupFiles: ["./test/setup.ts"],
     testTimeout: 30_000,
