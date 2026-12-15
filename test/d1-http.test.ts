@@ -30,6 +30,18 @@ it("returns the rows of the write without a second request or a preview cut", as
   );
 });
 
+it("keeps the cost of a scan with its one result", async () => {
+  const results = [{ total: 42 }];
+  const meta = { rows_read: 3000, rows_written: 0, duration: 0, changes: 0, last_row_id: 0 };
+  const response = Response.json({ success: true, result: [{ results, meta }] });
+  const fetch = vi.fn().mockResolvedValueOnce(response);
+  vi.stubGlobal("fetch", fetch);
+  const db = createD1(options);
+  const result = await db.query("SELECT sum(price) AS total FROM tracks WHERE id > ?", [0]);
+  expect(result).toEqual({ results, meta });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 it("distinguishes no match from a write with zero changes", async () => {
   const fetch = vi.fn();
   for (const result of [
@@ -37,6 +49,8 @@ it("distinguishes no match from a write with zero changes", async () => {
     { results: [] },
     {},
     { meta: { changes: 0 } },
+    { meta: { rows_written: 0 } },
+    { results: [] },
   ]) {
     fetch.mockResolvedValueOnce(Response.json({ success: true, result: [result] }));
   }
@@ -47,6 +61,8 @@ it("distinguishes no match from a write with zero changes", async () => {
   expect(await db.first(`${sql} RETURNING id`)).toBeNull();
   expect(await db.all(`${sql} RETURNING id`)).toEqual([]);
   expect(await db.run(sql)).toEqual({ changes: 0 });
+  expect(await db.query(sql)).toEqual({ results: [], meta: { rows_written: 0 } });
+  expect(await db.query("SELECT 1 WHERE 0")).toEqual({ results: [], meta: {} });
 });
 
 it("refuses a second statement before either write reaches D1", async () => {
@@ -54,7 +70,7 @@ it("refuses a second statement before either write reaches D1", async () => {
   vi.stubGlobal("fetch", fetch);
   const db = createD1(options);
   const write = "UPDATE tracks SET title = 'It''s; live'; /* -- */";
-  for (const method of ["run", "first", "all"] as const) {
+  for (const method of ["run", "first", "all", "query"] as const) {
     await expect(db[method](`${write} -- ;\nDELETE FROM tracks`)).rejects.toMatchObject({
       code: "refused",
     });

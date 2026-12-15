@@ -5,7 +5,7 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlit
 import { expect, expectTypeOf, it } from "vite-plus/test";
 import { getPlatformProxy } from "wrangler";
 import { createD1 } from "../src/d1-binding.ts";
-import type { D1Client } from "../src/d1.ts";
+import type { D1Client, D1Meta } from "../src/d1.ts";
 
 class Statement {
   readonly query: StatementSync;
@@ -46,14 +46,14 @@ it("binds values in order without putting them in the SQL", async () => {
 
 interface LocalStatement {
   bind(...values: unknown[]): LocalStatement;
-  all<T>(): Promise<{ results: T[] }>;
+  all<T>(): Promise<{ results: T[]; meta: D1Meta }>;
   first<T>(): Promise<T | null>;
   run(): Promise<{ meta: { changes: number } }>;
 }
 
 interface LocalDatabase {
   prepare(sql: string): LocalStatement;
-  batch(statements: LocalStatement[]): Promise<{ results: unknown[]; meta: { changes: number } }[]>;
+  batch(statements: LocalStatement[]): Promise<{ results: unknown[]; meta: D1Meta }[]>;
 }
 
 it("rolls back a failed D1 batch and keeps successful results in order", async () => {
@@ -91,7 +91,16 @@ it("rolls back a failed D1 batch and keeps successful results in order", async (
     expect(update.results).toEqual([{ title: "Live" }]);
     expect(lookup.results).toEqual([{ id: 1 }]);
     const app: D1Client = db;
-    expect((await app.run(sql, ["Encore"])).changes).toBe(1);
+    const write = await app.query<{ id: number }>(`${sql} RETURNING id`, ["Encore"]);
+    expect(write.results).toEqual([{ id: 2 }]);
+    expect(write.meta).toMatchObject({ changes: 1, last_row_id: 2 });
+    expect(write.meta.rows_written).toBe(insert.meta.rows_written);
+    const read = await app.query("SELECT id FROM tracks WHERE title = ?", ["Live"]);
+    expect(read.results).toEqual(lookup.results);
+    expect(read.meta.rows_read).toBe(lookup.meta.rows_read);
+    expect(read.meta.rows_written).toBe(0);
+    expect(read.meta.duration).toEqual(expect.any(Number));
+    expect((await app.run("UPDATE tracks SET title = ? WHERE id = 2", ["Remix"])).changes).toBe(1);
     expect(await app.first(`${sql} RETURNING id`, ["Finale"])).toEqual({ id: 3 });
     expect(await app.all("UPDATE tracks SET title = ? WHERE id = 0 RETURNING id", ["X"])).toEqual(
       [],
@@ -114,12 +123,13 @@ it("keeps each client on its own database", async () => {
   expect(await right.prepare("SELECT id FROM items", []).first()).toEqual({ id: 2 });
 });
 
-it("rejects both reads when preparing the statement fails", async () => {
+it("rejects reads when preparing the statement fails", async () => {
   using db = new DatabaseSync(":memory:");
   const d1 = client(db);
   const sql = "SELECT * FROM missing";
   await expect(d1.first(sql)).rejects.toThrow("no such table");
   await expect(d1.all(sql)).rejects.toThrow("no such table");
+  await expect(d1.query(sql)).rejects.toThrow("no such table");
 });
 
 it("returns whole documents past the last preview row", async () => {
@@ -135,6 +145,7 @@ it("returns whole documents past the last preview row", async () => {
   expect(rows[1000]?.id).toBe(1001);
   expect(rows[1000]?.doc).toBe(document);
   expect(await d1.first("SELECT 1 WHERE 0")).toBeNull();
+  expect(await d1.query("SELECT 1 WHERE 0")).toEqual({ results: [], meta: {} });
 });
 
 it("binds just the bytes in a view and keeps empty blobs distinct from NULL", async () => {
