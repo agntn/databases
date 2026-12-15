@@ -130,7 +130,7 @@ function* dump(db: DatabaseSync): Generator<string> {
     yield* inserts(db, { name: "sqlite_sequence", withoutRowid: false, utf8 });
   }
   for (const type of ["index", "view", "trigger"]) {
-    for (const row of definitions.iterate(type)) yield `${String(row.sql)};\n`;
+    for (const row of definitions.iterate(type)) yield `${String(row.sql)}\n;\n`;
   }
   yield "COMMIT;\nPRAGMA foreign_keys=ON;\n";
 }

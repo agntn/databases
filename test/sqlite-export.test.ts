@@ -54,6 +54,20 @@ describe("SQLite export", () => {
     expect(() => restored.exec("INSERT INTO items (label) VALUES ('a')")).toThrow(/unique/iu);
   });
 
+  it("keeps the semicolon out of a view's trailing line comment", async () => {
+    const { path, file } = fixture();
+    using source = new DatabaseSync(path);
+    source.exec(`
+      CREATE VIEW answer AS SELECT 42 AS n -- the short version
+      ;
+      CREATE VIEW doubled AS SELECT n * 2 AS n FROM answer;
+    `);
+    await exportDatabase(path, { file });
+    using restored = new DatabaseSync(":memory:");
+    restored.exec(readFileSync(file, "utf8"));
+    expect(restored.prepare("SELECT n FROM doubled").get()).toEqual({ n: 84 });
+  });
+
   it("preserves storage classes, embedded NULs, rowids and committed WAL data", async () => {
     const { path, file } = fixture();
     using source = new DatabaseSync(path);
