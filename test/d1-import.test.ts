@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -47,10 +47,18 @@ afterEach(() => {
 
 it("uploads the exact SQL without the API token, then ingests and polls by bookmark", async () => {
   const file = source();
+  let uploaded = "";
   request
     .mockResolvedValueOnce(reply([{ name: "notes", uuid: DATABASE }]))
-    .mockResolvedValueOnce(reply(UPLOAD))
-    .mockResolvedValueOnce(new Response(null, { headers: { ETag: `"${ETAG}"` } }))
+    .mockImplementationOnce(async () => {
+      renameSync(file, `${file}.original`);
+      writeFileSync(file, SQL.replace("note", "copy"));
+      return reply(UPLOAD);
+    })
+    .mockImplementationOnce(async (url, init) => {
+      uploaded = await new Request(url, init).text();
+      return new Response(null, { headers: { ETag: `"${ETAG}"` } });
+    })
     .mockResolvedValueOnce(reply(ACTIVE, 202))
     .mockResolvedValueOnce(reply(COMPLETE));
 
@@ -58,7 +66,9 @@ it("uploads the exact SQL without the API token, then ingests and polls by bookm
     file,
     bytes: Buffer.byteLength(SQL),
   });
-  const calls = request.mock.calls.map(([url, init]) => new Request(url, init));
+  const calls = request.mock.calls.map(
+    ([url, init]) => new Request(url, url === SIGNED ? { ...init, body: null } : init),
+  );
   expect(calls.map((call) => [call.method, call.url, call.headers.get("authorization")])).toEqual([
     ["GET", `${API}?name=notes&per_page=100`, "Bearer cf-test-token"],
     ["POST", `${API}/${DATABASE}/import`, "Bearer cf-test-token"],
@@ -70,7 +80,7 @@ it("uploads the exact SQL without the API token, then ingests and polls by bookm
   expect(calls[2]?.credentials).toBe("omit");
   expect(calls[2]?.redirect).toBe("error");
   expect(calls[2]?.headers.get("content-length")).toBe(String(Buffer.byteLength(SQL)));
-  expect(await calls[2]?.text()).toBe(SQL);
+  expect(uploaded).toBe(SQL);
   expect(await calls[3]?.json()).toEqual({ action: "ingest", etag: ETAG, filename: "remote.sql" });
   expect(await calls[4]?.json()).toEqual({ action: "poll", current_bookmark: "b1" });
 });
@@ -163,12 +173,22 @@ it("preserves authentication errors without exposing the API response", async ()
 it("stops before ingest when cancelled during upload", async () => {
   const controller = new AbortController();
   const reason = new Error("stop upload");
-  request.mockResolvedValueOnce(reply(UPLOAD)).mockImplementationOnce(async () => {
+  const file = source();
+  writeFileSync(file, SQL.repeat(3000));
+  let stopped = false;
+  request.mockResolvedValueOnce(reply(UPLOAD)).mockImplementationOnce(async (url, init) => {
+    const reader = new Request(url, init).body?.getReader();
+    if (!reader || (await reader.read()).done) throw new Error("Expected an upload");
     controller.abort(reason);
+    stopped = await reader.read().then(
+      () => false,
+      (error: unknown) => error === reason,
+    );
     return new Response(null, { headers: { etag: ETAG } });
   });
-  const failure = importDatabase(TARGET, { file: source(), signal: controller.signal });
+  const failure = importDatabase(TARGET, { file, signal: controller.signal });
   await expect(failure).rejects.toBe(reason);
+  expect(stopped).toBe(true);
   expect(request).toHaveBeenCalledTimes(2);
 });
 

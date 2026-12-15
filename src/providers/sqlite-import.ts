@@ -92,9 +92,9 @@ function checkEncoding(db: DatabaseSync, encoding: string): void {
 /**
  * Tables in a dump can precede the rows they reference. Check those keys at commit.
  * @param path - Destination database, created if missing.
- * @param file - UTF-8 SQL dump.
+ * @param file - Descriptor for the inspected SQL dump.
  */
-export function importSqlite(path: string, file: string): void {
+export function importSqlite(path: string, file: number): void {
   const sql = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(file));
   if (sql.includes("\0")) {
     throw new DatabasesError("The SQL dump contains a NUL byte", { code: "query" });

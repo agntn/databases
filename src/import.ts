@@ -1,5 +1,5 @@
-import { createReadStream } from "node:fs";
-import { open, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, type FileHandle } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabasesError } from "./core/errors.ts";
 import { parseReference } from "./core/reference.ts";
@@ -24,15 +24,19 @@ const FOOTER = "COMMIT;\nPRAGMA foreign_keys=ON;\n";
 interface Dump extends DatabaseImport {
   readonly start: string;
   readonly wrapped: boolean;
+  readonly modified: number;
 }
 
-async function inspectDump(file: string): Promise<Dump> {
+function readError(file: string, cause: unknown): DatabasesError {
+  return new DatabasesError(`Can't read the SQL dump: ${file}`, { code: "config", cause });
+}
+
+async function inspectDump(file: string, handle: Readonly<FileHandle>): Promise<Dump> {
   try {
-    const info = await stat(file);
+    const info = await handle.stat();
     if (!info.isFile() || !info.size) {
       throw new DatabasesError(`Expected a nonempty SQL file: ${file}`, { code: "config" });
     }
-    await using handle = await open(file, "r");
     const header = Buffer.alloc(HEADER.length);
     await handle.read(header, 0, header.length, 0);
     const start = header.toString();
@@ -45,20 +49,27 @@ async function inspectDump(file: string): Promise<Dump> {
     if (start === HEADER && info.size >= HEADER.length + FOOTER.length) {
       await handle.read(footer, 0, footer.length, info.size - footer.length);
     }
-    return { file, bytes: info.size, start, wrapped: footer.toString() === FOOTER };
+    return {
+      file,
+      bytes: info.size,
+      modified: info.mtimeMs,
+      start,
+      wrapped: footer.toString() === FOOTER,
+    };
   } catch (error) {
     if (error instanceof DatabasesError) throw error;
-    throw new DatabasesError(`Can't read the SQL dump: ${file}`, { code: "config", cause: error });
+    throw readError(file, error);
   }
 }
 
 /**
  * D1 owns the transaction. Only unwrap the envelope our SQLite exporter writes.
  * @param dump - Source file and its original size.
+ * @param handle - Keep the inspected file open through both passes.
  * @returns {ImportSource} The same bytes for hashing and upload.
  * @throws {DatabasesError} If the dump stores text as UTF-16 bytes.
  */
-function d1Source(dump: Dump): ImportSource {
+function d1Source(dump: Dump, handle: Readonly<FileHandle>): ImportSource {
   if (dump.start.startsWith("PRAGMA foreign_keys=OFF;\nPRAGMA encoding='UTF-16")) {
     throw new DatabasesError("D1 needs a UTF-8 dump. This one stores text as UTF-16 bytes.", {
       code: "unsupported",
@@ -72,7 +83,17 @@ function d1Source(dump: Dump): ImportSource {
     size: prefix.length + end - start,
     async *stream() {
       if (prefix) yield Buffer.from(prefix);
-      if (start < end) yield* createReadStream(dump.file, { start, end: end - 1 });
+      for (let offset = start; offset < end;) {
+        const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, end - offset));
+        const { bytesRead } = await handle.read(chunk, 0, chunk.length, offset);
+        if (!bytesRead) throw new Error("The SQL dump ended early");
+        yield chunk.subarray(0, bytesRead);
+        offset += bytesRead;
+      }
+      const info = await handle.stat();
+      if (info.size !== dump.bytes || info.mtimeMs !== dump.modified) {
+        throw new Error("The SQL dump changed during import");
+      }
     },
   };
 }
@@ -101,14 +122,19 @@ export async function importDatabase(
   const { signal } = options;
   signal?.throwIfAborted();
   const file = resolve(options.file);
-  const dump = await inspectDump(file);
+  await using handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK).catch(
+    (error: unknown) => {
+      throw readError(file, error);
+    },
+  );
+  const dump = await inspectDump(file, handle);
   if (target.provider === "sqlite") {
     await runChild(
-      { kind: "import", path: target.target, file },
+      { kind: "import", path: target.target, fd: handle.fd },
       { signal, timeoutMs: Number.POSITIVE_INFINITY },
     );
   } else {
-    await importD1(target, { source: d1Source(dump), signal });
+    await importD1(target, { source: d1Source(dump, handle), signal });
   }
   return { file, bytes: dump.bytes };
 }

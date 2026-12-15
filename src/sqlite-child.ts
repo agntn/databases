@@ -305,7 +305,7 @@ async function run(job: ChildJob): Promise<ChildResult[]> {
     return [];
   }
   if (job.kind === "import") {
-    importSqlite(job.path, job.file);
+    importSqlite(job.path, 3);
     return [];
   }
   if (job.kind === "read") return runRead(job);

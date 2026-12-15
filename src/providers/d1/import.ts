@@ -40,12 +40,16 @@ function uploadUrl(link: string): string {
   return url.href;
 }
 
-function uploadBody(source: ImportSource): ReadableStream<Uint8Array> {
-  const chunks = source.stream()[Symbol.asyncIterator]();
+function uploadBody(
+  chunks: Readonly<AsyncIterator<Uint8Array>>,
+  signal: AbortSignal,
+): ReadableStream<Uint8Array> {
   return new ReadableStream(
     {
       async pull(controller) {
+        signal.throwIfAborted();
         const chunk = await chunks.next();
+        signal.throwIfAborted();
         if (chunk.done) controller.close();
         else controller.enqueue(chunk.value);
       },
@@ -63,12 +67,13 @@ async function upload(
 ): Promise<void> {
   const url = uploadUrl(link);
   const { source, etag, signal } = options;
+  const chunks = source.stream()[Symbol.asyncIterator]();
   let response: Response;
   try {
     const request: RequestInit & { duplex: "half" } = {
       method: "PUT",
       headers: { "Content-Length": String(source.size) },
-      body: uploadBody(source),
+      body: uploadBody(chunks, signal),
       duplex: "half",
       credentials: "omit",
       redirect: "error",
@@ -82,6 +87,8 @@ async function upload(
       code: "connection",
       provider: "d1",
     });
+  } finally {
+    await chunks.return?.();
   }
   if (response.status !== 200) {
     throw new DatabasesError(`R2 refused the upload (HTTP ${response.status})`, {

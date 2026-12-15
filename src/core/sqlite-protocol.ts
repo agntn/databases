@@ -3,7 +3,7 @@
  * `node:sqlite`, so the package loads in hosts that lack it, such as compiled OMP on Bun.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DatabasesError, type DatabasesErrorCode } from "./errors.ts";
@@ -30,7 +30,7 @@ export type ChildJob =
   | {
       readonly kind: "import";
       readonly path: string;
-      readonly file: string;
+      readonly fd: number;
     }
   | {
       readonly kind: "file";
@@ -205,10 +205,11 @@ export function runChild(
   const script = childScript();
   return new Promise((resolve, reject) => {
     const cap = job.kind === "read" ? Number.POSITIVE_INFINITY : MAX_ANSWER_BYTES;
+    /** The fourth descriptor falls outside Node's three-pipe overload. */
     const child = spawn(nodeBinary(), [...nodeFlags(job), script], {
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: job.kind === "import" ? ["pipe", "pipe", "pipe", job.fd] : "pipe",
       env: { PATH: process.env["PATH"] ?? "", NODE_OPTIONS: "" },
-    });
+    }) as ChildProcessWithoutNullStreams;
     const reader = new AnswerReader();
     const errors: Uint8Array[] = [];
     let size = 0;
