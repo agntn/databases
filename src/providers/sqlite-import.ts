@@ -101,7 +101,11 @@ export function importSqlite(path: string, file: number): void {
   }
   using db = new DatabaseSync(path, { timeout: 5000, enableForeignKeyConstraints: true });
   db.enableDefensive(true);
-  const empty = !db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get();
+  const empty = !db
+    .prepare(
+      "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*' LIMIT 1",
+    )
+    .get();
   if (empty) db.exec("PRAGMA foreign_keys=OFF");
   db.exec("BEGIN IMMEDIATE; PRAGMA defer_foreign_keys=ON");
   runDump(db, sql);
