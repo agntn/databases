@@ -1,5 +1,51 @@
 import type { D1Client, D1Meta } from "./d1.ts";
 
+const counters = ["rows_read", "rows_written", "duration"] as const;
+type Counter = (typeof counters)[number];
+
+/** Keep one per request, even when requests share a binding. */
+export class D1Costs {
+  #calls = 0;
+  #statements = 0;
+  readonly #totals = { rows_read: 0, rows_written: 0, duration: 0 };
+  readonly #incomplete = new Set<Counter>();
+
+  /** @returns {object} Totals in D1's units, with any partial sums named in `incomplete`. */
+  snapshot() {
+    return {
+      calls: this.#calls,
+      statements: this.#statements,
+      ...this.#totals,
+      incomplete: [...this.#incomplete],
+    };
+  }
+
+  /** @param result - One native D1 result or a whole batch, not just its metadata. */
+  record(
+    result: { readonly meta?: D1Meta; readonly results?: readonly unknown[] } | readonly unknown[],
+  ) {
+    if (Array.isArray(result)) {
+      if (!result.length) return;
+      for (const entry of result) this.#add(entry);
+    } else {
+      this.#add(result);
+    }
+    this.#calls++;
+  }
+
+  #add(result: unknown) {
+    this.#statements++;
+    const meta =
+      typeof result === "object" && result !== null && "meta" in result ? result.meta : undefined;
+    for (const key of counters) {
+      const value: unknown =
+        typeof meta === "object" && meta !== null ? Reflect.get(meta, key) : undefined;
+      if (typeof value === "number") this.#totals[key] += value;
+      else this.#incomplete.add(key);
+    }
+  }
+}
+
 interface D1Statement<Statement> {
   bind(...values: readonly unknown[]): Statement;
   all<T>(): Promise<{ results: T[]; meta?: D1Meta }>;
@@ -76,34 +122,46 @@ function bindValues(params: readonly unknown[]): readonly unknown[] {
  * Use the Worker's own binding for application SQL, including writes.
  *
  * @param binding - The current Worker's `env.DB` or a live Wrangler proxy's binding.
+ * @param costs - Optional totals for calls through this client.
  * @returns {BindingClient<Statement>} A client that leaves the binding's lifetime to the caller.
  */
 export function createD1<Statement extends D1Statement<Statement>, Result>(
   binding: BatchBinding<Statement, Result>,
+  costs?: Readonly<D1Costs>,
 ): BatchClient<Statement, Result>;
 export function createD1<Statement extends D1Statement<Statement>>(
   binding: Binding<Statement>,
+  costs?: Readonly<D1Costs>,
 ): BindingClient<Statement>;
 export function createD1<Statement extends D1Statement<Statement>, Result>(
   binding: Binding<Statement> | BatchBinding<Statement, Result>,
+  costs?: Readonly<D1Costs>,
 ) {
   const prepare: BindingClient<Statement>["prepare"] = (sql, params) => {
     const statement = binding.prepare(sql);
     return params?.length ? statement.bind(...bindValues(params)) : statement;
   };
+  async function all<T>(sql: string, params?: readonly unknown[]) {
+    const result = await prepare(sql, params).all<T>();
+    costs?.record(result);
+    return result;
+  }
   const client = {
     prepare,
     async query<T>(sql: string, params?: readonly unknown[]) {
-      const { results, meta } = await prepare(sql, params).all<T>();
+      const { results, meta } = await all<T>(sql, params);
       return { results, meta: meta ?? {} };
     },
     async run(sql: string, params?: readonly unknown[]) {
-      return (await prepare(sql, params).run()).meta;
+      const result = await prepare(sql, params).run();
+      costs?.record(result);
+      return result.meta;
     },
     async all<T>(sql: string, params?: readonly unknown[]) {
-      return (await prepare(sql, params).all<T>()).results;
+      return (await all<T>(sql, params)).results;
     },
     async first<T>(sql: string, params?: readonly unknown[]) {
+      if (costs) return (await all<T>(sql, params)).results[0] ?? null;
       return prepare(sql, params).first<T>();
     },
   };
@@ -111,7 +169,10 @@ export function createD1<Statement extends D1Statement<Statement>, Result>(
   return {
     ...client,
     async batch(statements: readonly Statement[]) {
-      return statements.length === 0 ? [] : binding.batch(statements);
+      if (statements.length === 0) return [];
+      const results = await binding.batch(statements);
+      costs?.record(results);
+      return results;
     },
   };
 }
