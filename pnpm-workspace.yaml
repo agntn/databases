@@ -37,7 +37,7 @@ catalogs:
     postgres: 4.1.1
     ufo: 1.6.4
   dev:
-    "@agntn/ox": 0.1.0
+    "@agntn/ox": 0.2.0
     "@earendil-works/pi-coding-agent": 1.5.0
     "@iconify-json/lucide": 1.2.151
     "@iconify-json/simple-icons": 1.2.101

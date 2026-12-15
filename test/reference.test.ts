@@ -12,7 +12,7 @@ import {
 import { DatabasesError } from "../src/core/errors.ts";
 
 describe("parseReference", () => {
-  it.each([
+  it.for([
     ["postgres://u:p@h/db", "postgres", "postgres://u:p@h/db", "postgres://u:***@h/db"],
     ["postgresql://h/db", "postgres", "postgresql://h/db", "postgresql://h/db"],
     ["sqlite:/tmp/a.db", "sqlite", "/tmp/a.db", "/tmp/a.db"],
@@ -20,7 +20,7 @@ describe("parseReference", () => {
     ["file:///tmp/a.sqlite", "sqlite", "/tmp/a.sqlite", "/tmp/a.sqlite"],
     ["/var/data/x", "sqlite", "/var/data/x", "/var/data/x"],
     ["d1:my-app", "d1", "my-app", "d1:my-app"],
-  ])("reads %s", (reference, provider, target, label) => {
+  ] as const)("reads %s", ([reference, provider, target, label]) => {
     expect(parseReference(reference, {})).toMatchObject({ provider, target, label });
   });
 
