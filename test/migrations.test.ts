@@ -480,6 +480,62 @@ describe("the migration tools", () => {
   });
 });
 
+describe("Cloudflare migration history", () => {
+  it("compares names without creating a table or treating edits as unchanged", async () => {
+    const { db, dir } = project();
+    file(dir, "0000_tracks.sql", "SELECT 2;");
+    file(dir, "0001_albums.sql", "SELECT 3;");
+    const provider = await open(db);
+    const options = { directory: dir, cloudflare: true } as const;
+
+    expect((await migrationStatus(provider, options)).pending).toEqual([
+      { name: "0000_tracks.sql" },
+      { name: "0001_albums.sql" },
+    ]);
+    expect(await failure(applyMigrations(provider, options))).toMatchObject({ code: "refused" });
+    expect(tablesOf(db)).toEqual([]);
+
+    const connection = new DatabaseSync(db);
+    connection.exec(`
+      CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY, name TEXT UNIQUE, applied_at TIMESTAMP);
+      INSERT INTO d1_migrations VALUES (1, '0000_tracks.sql', '2026-12-01 10:00:00'),
+        (3, 'gone.sql', '2026-12-02 10:00:00');
+    `);
+    connection.close();
+    const status = await migrationStatus(provider, options);
+    expect(status.applied).toEqual([
+      { name: "0000_tracks.sql", appliedAt: "2026-12-01 10:00:00", checksum: null },
+      { name: "gone.sql", appliedAt: "2026-12-02 10:00:00", checksum: null },
+    ]);
+    expect(status.pending).toEqual([{ name: "0001_albums.sql" }]);
+    expect(await migrationStatus(provider, { ...options, table: "" })).toEqual(status);
+    expect(status.changed).toBeNull();
+    expect(status.missing).toEqual([status.applied[1]]);
+    expect((await migrationStatus(provider, { directory: dir })).pending).toHaveLength(2);
+    expect(tablesOf(db)).toEqual(["d1_migrations"]);
+  });
+
+  it("reads a quoted custom table past the first page and directs apply to the right CLI", async () => {
+    const { db, dir } = project();
+    const connection = new DatabaseSync(db);
+    connection.exec(`
+      CREATE TABLE "old""history" (id INTEGER PRIMARY KEY, name TEXT UNIQUE, applied_at TIMESTAMP);
+      WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 101)
+      INSERT INTO "old""history" SELECT i, i || '_track.sql', CURRENT_TIMESTAMP FROM n;
+    `);
+    connection.close();
+    file(dir, "101_track.sql", "SELECT 1;");
+    const input = { database: db, directory: dir, table: 'old"history' };
+    expect((await failure(migrationsStatus(input))).code).toBe("config");
+    const result = await migrationsStatus({ ...input, cloudflare: true });
+    expect(result.details.applied).toHaveLength(101);
+    expect(result.details.pending).toEqual([]);
+    expect(result.details.changed).toBeNull();
+    expect(result.content[0]?.text).toContain('Checksums unavailable in old"history');
+    expect(result.content[0]?.text).toContain("Apply migrations with Wrangler or cf.");
+  });
+});
+
 describe("migrations on D1", () => {
   const ACCOUNT = "0123456789abcdef0123456789abcdef";
   const DATABASE = "11111111-2222-3333-4444-555555555555";

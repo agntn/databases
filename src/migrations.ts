@@ -11,7 +11,7 @@ import {
   type AppliedMigration,
   type MigrationScript,
 } from "./core/migration-table.ts";
-import type { Provider } from "./core/provider.ts";
+import { quoteIdentifier, type Provider } from "./core/provider.ts";
 
 /** The folder when none is given, relative to the working directory. */
 export const DEFAULT_MIGRATIONS_DIRECTORY = "migrations";
@@ -45,6 +45,29 @@ export interface MigrationDirectoryOptions {
   /** Default `migrations` under the working directory. */
   readonly directory?: string;
   readonly signal?: AbortSignal;
+}
+
+export interface MigrationStatusOptions extends MigrationDirectoryOptions {
+  /** Read the history shared by Wrangler and cf. */
+  readonly cloudflare?: boolean;
+  /** Cloudflare's migrations_table, normally d1_migrations. */
+  readonly table?: string;
+}
+
+interface CloudflareMigration {
+  readonly name: string;
+  readonly appliedAt: string;
+  readonly checksum: null;
+}
+
+export interface CloudflareMigrationStatus {
+  readonly directory: string;
+  readonly table: string;
+  readonly applied: readonly CloudflareMigration[];
+  readonly pending: readonly { readonly name: string }[];
+  /** Neither CLI records the file contents, so an edit can't be ruled out. */
+  readonly changed: null;
+  readonly missing: readonly CloudflareMigration[];
 }
 
 export interface ApplyMigrationsOptions extends MigrationDirectoryOptions {
@@ -196,6 +219,100 @@ export async function readMigrations(
 }
 
 /**
+ * Read by ID so the query row limit doesn't hide migrations.
+ *
+ * @param db - D1 or its local SQLite file.
+ * @param options - History table and cancellation.
+ * @param options.table - One identifier, not a qualified name.
+ * @param options.signal - Cancellation.
+ * @returns {Promise<CloudflareMigration[]>} Records in application order.
+ */
+async function cloudflareHistory(
+  db: Provider,
+  options: { readonly table: string; readonly signal?: AbortSignal },
+): Promise<CloudflareMigration[]> {
+  const { table, ...query } = options;
+  const found = await db.query(
+    "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ? COLLATE NOCASE",
+    { ...query, params: [table] },
+  );
+  if (found.rows.length === 0) return [];
+  return historyPages(db, options);
+}
+
+/**
+ * @param db - The database holding the history.
+ * @param options - History table and cancellation.
+ * @param options.table - Table name.
+ * @param options.signal - Cancellation.
+ * @returns {Promise<CloudflareMigration[]>} All pages, never a partial history.
+ */
+async function historyPages(
+  db: Provider,
+  options: { readonly table: string; readonly signal?: AbortSignal },
+): Promise<CloudflareMigration[]> {
+  const { table, ...query } = options;
+
+  const applied: CloudflareMigration[] = [];
+  const size = 100;
+  const sql = `SELECT id, name, applied_at FROM ${quoteIdentifier(table)} WHERE id > ? ORDER BY id LIMIT ${size}`;
+  let after = 0;
+  for (;;) {
+    const page = await db.query(sql, { ...query, params: [after], limit: size });
+    if (page.cut) throw new DatabasesError("D1 migration history was cut short", { code: "query" });
+    for (const [id, name, appliedAt] of page.rows) {
+      if (
+        typeof id !== "number" ||
+        id <= after ||
+        typeof name !== "string" ||
+        typeof appliedAt !== "string"
+      ) {
+        throw new DatabasesError("Expected a D1 migration ID, file name and timestamp", {
+          code: "query",
+        });
+      }
+      applied.push({ name, appliedAt, checksum: null });
+      after = id;
+    }
+    if (page.rows.length < size) return applied;
+  }
+}
+
+/**
+ * Wrangler and cf compare names, even if the SQL has changed since the migration ran.
+ *
+ * @param db - D1 or its local SQLite file.
+ * @param options - Directory, history table and cancellation.
+ * @returns {Promise<CloudflareMigrationStatus>} File names compared with Cloudflare history.
+ */
+async function cloudflareStatus(
+  db: Provider,
+  options: Readonly<MigrationStatusOptions>,
+): Promise<CloudflareMigrationStatus> {
+  if (db.key !== "d1" && db.key !== "sqlite") {
+    throw new DatabasesError("Cloudflare history needs D1 or a local SQLite file", {
+      code: "unsupported",
+    });
+  }
+  const directory = directoryOf(options.directory);
+  const table = options.table || "d1_migrations";
+  const [names, applied] = await Promise.all([
+    sqlNames(directory),
+    cloudflareHistory(db, { table, ...(options.signal ? { signal: options.signal } : {}) }),
+  ]);
+  const recorded = new Set(applied.map((row) => row.name));
+  const present = new Set(names);
+  return {
+    directory,
+    table,
+    applied,
+    pending: names.filter((name) => !recorded.has(name)).map((name) => ({ name })),
+    changed: null,
+    missing: applied.filter((row) => !present.has(row.name)),
+  };
+}
+
+/**
  * Compares a directory with what a database recorded.
  *
  * @example
@@ -208,10 +325,41 @@ export async function readMigrations(
  * @param options - The directory and cancellation.
  * @returns {Promise<MigrationStatus>} Applied, pending, changed and missing migrations.
  */
+export function migrationStatus(
+  db: Provider,
+  options?: MigrationDirectoryOptions & { readonly cloudflare?: false },
+): Promise<MigrationStatus>;
+export function migrationStatus(
+  db: Provider,
+  options: MigrationStatusOptions & { readonly cloudflare: true },
+): Promise<CloudflareMigrationStatus>;
+export function migrationStatus(
+  db: Provider,
+  options: MigrationStatusOptions,
+): Promise<MigrationStatus | CloudflareMigrationStatus>;
 export async function migrationStatus(
   db: Provider,
-  options: Readonly<MigrationDirectoryOptions> = {},
+  options: MigrationStatusOptions = {},
+): Promise<MigrationStatus | CloudflareMigrationStatus> {
+  if (options.cloudflare) return cloudflareStatus(db, options);
+  return packageStatus(db, options);
+}
+
+/**
+ * @param db - The database from `open`.
+ * @param options - Only the package's own history can drive apply.
+ * @returns {Promise<MigrationStatus>} Files checked against recorded checksums.
+ */
+async function packageStatus(
+  db: Provider,
+  options: MigrationStatusOptions,
 ): Promise<MigrationStatus> {
+  if (options.cloudflare) {
+    throw new DatabasesError("Apply D1 migrations with Wrangler or cf", { code: "refused" });
+  }
+  if (options.table) {
+    throw new DatabasesError("A custom migration table needs Cloudflare mode", { code: "config" });
+  }
   const directory = directoryOf(options.directory);
   const [files, applied] = await Promise.all([
     readMigrations({ ...options, directory }),
@@ -270,7 +418,7 @@ export async function applyMigrations(
   db: Provider,
   options: Readonly<ApplyMigrationsOptions> = {},
 ): Promise<ApplyMigrationsResult> {
-  const status = await migrationStatus(db, options);
+  const status = await packageStatus(db, options);
   if (status.changed.length > 0) {
     throw new DatabasesError(
       `Refused: ${status.changed.map((migration) => migration.name).join(", ")} changed after it was applied. Put the old text back and write the change as a new migration`,
