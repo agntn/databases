@@ -1,4 +1,4 @@
-import type { D1Client, D1Meta } from "./d1.ts";
+import type { D1Client, D1Meta } from "./client.ts";
 
 const counters = ["rows_read", "rows_written", "duration"] as const;
 type Counter = (typeof counters)[number];

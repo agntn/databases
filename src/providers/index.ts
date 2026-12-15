@@ -28,6 +28,6 @@ export const builtins: readonly ProviderEntry[] = [
       "the statement is prepared against an empty copy of the remote schema under SQLite's authorizer before it is sent",
     credentials:
       "CLOUDFLARE_API_TOKEN, or the cf CLI's login; the account from CLOUDFLARE_ACCOUNT_ID or the login",
-    load: () => import("./d1.ts").then((module) => module.D1),
+    load: () => import("./d1/index.ts").then((module) => module.D1),
   },
 ];

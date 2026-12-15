@@ -1,6 +1,6 @@
-import { DatabasesError } from "./core/errors.ts";
-import type { D1Client } from "./d1.ts";
-import { read } from "./sqlite.ts";
+import { DatabasesError } from "../../core/errors.ts";
+import type { D1Client } from "./client.ts";
+import { read } from "../../sqlite.ts";
 
 interface SchemaEntry {
   readonly kind: "table" | "column" | "index" | "foreign key";

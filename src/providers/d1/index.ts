@@ -8,15 +8,15 @@
  */
 
 import type { CloudflareCredential } from "@agntn/credentials/cloudflare";
-import { DatabasesError } from "../core/errors.ts";
-import { readEnvelope, send, UUID } from "../d1-rest.ts";
+import { DatabasesError } from "../../core/errors.ts";
+import { readEnvelope, send, UUID } from "./rest.ts";
 import {
   checkStatement,
   Provider,
   quoteIdentifier,
   rowLimit,
   splitName,
-} from "../core/provider.ts";
+} from "../../core/provider.ts";
 import {
   alreadyApplied,
   checkMigration,
@@ -25,15 +25,15 @@ import {
   type AppliedMigration,
   type MigrateOptions,
   type MigrationScript,
-} from "../core/migration-table.ts";
+} from "../../core/migration-table.ts";
 import {
   appliedFrom,
   describeTable,
   listTables,
   planTree,
   type ReadRows,
-} from "../core/sqlite-catalog.ts";
-import { runChild } from "../core/sqlite-protocol.ts";
+} from "../../core/sqlite-catalog.ts";
+import { runChild } from "../../core/sqlite-protocol.ts";
 import type {
   Cell,
   Column,
@@ -47,8 +47,8 @@ import type {
   SchemaOptions,
   TableDetail,
   TableSummary,
-} from "../core/types.ts";
-import { fitRows, toCell, type CellBudget } from "../core/values.ts";
+} from "../../core/types.ts";
+import { fitRows, toCell, type CellBudget } from "../../core/values.ts";
 
 /** D1 keeps its own state in `_cf_` tables, which it never lets a query touch. */
 const HIDDEN = /^_cf_/u;

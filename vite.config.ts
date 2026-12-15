@@ -41,7 +41,9 @@ export default defineConfig({
     ignorePatterns: ["dist", "docs"],
   },
   test: {
-    alias: { "@agntn/databases/d1/binding": join(import.meta.dirname, "src/d1-binding.ts") },
+    alias: {
+      "@agntn/databases/d1/binding": join(import.meta.dirname, "src/providers/d1/binding.ts"),
+    },
     include: ["test/**/*.test.ts"],
     setupFiles: ["./test/setup.ts"],
     testTimeout: 30_000,
