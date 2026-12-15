@@ -515,6 +515,28 @@ describe("Cloudflare migration history", () => {
     expect(tablesOf(db)).toEqual(["d1_migrations"]);
   });
 
+  it("reports unmatched names even when the file is one folder down", async () => {
+    const { db, dir } = project();
+    file(join(dir, "0001_init"), "migration.sql", "SELECT 1;");
+    file(dir, "0002_tracks.sql", "SELECT 2;");
+    const connection = new DatabaseSync(db);
+    connection.exec(`
+      CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY, name TEXT, applied_at TIMESTAMP);
+      INSERT INTO d1_migrations VALUES (1, '0001_init/migration.sql', CURRENT_TIMESTAMP),
+        (2, '0002_tracks.sql', CURRENT_TIMESTAMP), (3, 'gone.sql', CURRENT_TIMESTAMP);
+    `);
+    connection.close();
+
+    const result = await migrationsStatus({ database: db, directory: dir, cloudflare: true });
+    expect(result.content[0]?.text).toContain(
+      "Recorded names with no matching top-level .sql file: 0001_init/migration.sql, gone.sql.",
+    );
+    expect(result.details.missing.map((row) => row.name)).toEqual([
+      "0001_init/migration.sql",
+      "gone.sql",
+    ]);
+  });
+
   it("reads a quoted custom table past the first page and directs apply to the right CLI", async () => {
     const { db, dir } = project();
     const connection = new DatabaseSync(db);

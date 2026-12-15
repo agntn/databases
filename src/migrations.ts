@@ -37,7 +37,7 @@ export interface MigrationStatus {
   readonly pending: readonly MigrationFile[];
   /** Applied files edited since; apply refuses while any are left. */
   readonly changed: readonly AppliedMigration[];
-  /** Records with no file left in the directory. */
+  /** Recorded names that don't match a top-level `.sql` file. */
   readonly missing: readonly AppliedMigration[];
 }
 
@@ -67,6 +67,7 @@ export interface CloudflareMigrationStatus {
   readonly pending: readonly { readonly name: string }[];
   /** Neither CLI records the file contents, so an edit can't be ruled out. */
   readonly changed: null;
+  /** A nested path lands here even if the file still exists. */
   readonly missing: readonly CloudflareMigration[];
 }
 
