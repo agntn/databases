@@ -38,14 +38,7 @@ export class D1Costs {
   readonly #incomplete = new Set<Counter>();
   readonly #repeats?: Repeats;
 
-  /**
-   * Counts calls through this client only; direct calls on the binding (including
-   * Drizzle on the raw binding) are not measured. In `batch()`, native prepared
-   * statements contribute to totals but not to repeat groups. Their omission is
-   * not included in `skipped`, which counts observations of SQL the tracker could not retain.
-   *
-   * @param options - Set `repeats` to spot separate calls with identical SQL.
-   */
+  /** @param options - Set `repeats` to spot separate calls with identical SQL. */
   constructor(options?: { readonly repeats?: boolean }) {
     if (options?.repeats) {
       const repeats = new Repeats();
