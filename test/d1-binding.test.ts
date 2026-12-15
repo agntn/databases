@@ -183,6 +183,37 @@ it("distinguishes 20 author calls from one IN or one D1 batch", async () => {
   }
 });
 
+it("counts each SQL once per successful D1 call across batches and direct lookups", async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), "d1-repeats-"));
+  const proxy = await localD1(dir.path);
+  try {
+    const costs = new D1Costs({ repeats: true });
+    const db = createD1(proxy.env.DB, costs);
+    const sql = "SELECT ? AS id";
+    const lookup = db.prepare<{ id: number }>(sql);
+    await expect(db.batch([lookup.bind(0), db.prepare("SELECT * FROM missing")])).rejects.toThrow();
+    await db.batch([]);
+    const other = db.prepare("SELECT 42");
+    const rows = await db.batch([lookup.bind(1), other, db.prepare(sql, [2])]);
+    expect(rows[0].results).toEqual([{ id: 1 }]);
+    expect(rows[2].results).toEqual([{ id: 2 }]);
+    expect(costs.snapshot().repeats).toEqual({ groups: [], skipped: 0 });
+    await db.batch([lookup.bind(3), other]);
+    await db.batch([db.prepare(sql, [4])]);
+    await db.first(sql, [5]);
+    expect(costs.snapshot()).toMatchObject({ calls: 4, statements: 7 });
+    expect(costs.snapshot().repeats).toEqual({
+      groups: [
+        { firstCall: 1, calls: 4 },
+        { firstCall: 1, calls: 2 },
+      ],
+      skipped: 0,
+    });
+  } finally {
+    await proxy.dispose();
+  }
+});
+
 it("keeps counting known SQL after the limit without changing earlier snapshots", async () => {
   using db = new DatabaseSync(":memory:");
   const costs = new D1Costs({ repeats: true });
