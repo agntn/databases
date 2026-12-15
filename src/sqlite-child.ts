@@ -136,7 +136,7 @@ function runCheck(job: Extract<ChildJob, { kind: "check" }>): ChildResult[] {
         /* An object the local SQLite can't build, such as a D1-only module, is left out. */
       }
     }
-    if (!job.write) guardReads(db);
+    if (!job.write) guardReads(db, "d1");
     const statement = prepareOne(db, job.sql, job.write ? "write" : "read");
     return [{ columns: columnsOf(statement), rows: [], more: false, cut: false }];
   } finally {

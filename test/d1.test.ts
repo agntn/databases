@@ -152,12 +152,23 @@ describe("the d1 provider", () => {
     "SELECT 1; DELETE FROM lessons",
     "DROP TABLE notes",
     "PRAGMA foreign_keys = off",
+    "PRAGMA optimize",
+    "SELECT * FROM pragma_optimize",
+    "SELECT * FROM pragma_optimize(2)",
+    'SELECT * FROM main."Pragma_Optimize" AS p',
     "VACUUM",
   ])("refuses %j without sending it", async (sql) => {
     const db = await open(`d1:${DATABASE}`);
 
     expect(await failure(db.query(sql))).toBe("refused");
     expect(sent.filter((request) => request.sql === sql)).toEqual([]);
+  });
+
+  it("still sends table metadata queries and literal pragma names", async () => {
+    const db = await open(`d1:${DATABASE}`);
+    const sql = "SELECT name, 'pragma_optimize' FROM pragma_table_info('notes')";
+    await db.query(sql);
+    expect(sent.some((request) => request.sql === sql)).toBe(true);
   });
 
   it("refuses a statement that doesn't fit the schema without sending it", async () => {

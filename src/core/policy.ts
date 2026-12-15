@@ -1,11 +1,9 @@
 /**
  * The read-only policy for SQLite and D1, enforced by SQLite's own compiler.
  *
- * `setAuthorizer` sees every table, column, pragma and function a statement touches while it is
- * prepared, before a single row is read. Anything outside a short list of reads is denied, so a
- * writable CTE, an `ATTACH` or a `PRAGMA` that sets something fails to prepare. No regex over the
- * SQL decides it. D1 has no read-only mode of its own, so its statements are prepared against an
- * empty replica of the remote schema under the same authorizer before they are sent.
+ * SQLite checks most actions as it prepares a statement. Some, like the pragma behind
+ * `pragma_optimize`, wait until the first step. D1 gets no such step here: we only prepare
+ * the statement against an empty copy of the remote schema before sending it.
  */
 
 import { constants, type DatabaseSync, type StatementSync } from "node:sqlite";
@@ -140,12 +138,28 @@ function decide(action: number, first: string | null, second: string | null): nu
 }
 
 /**
- * Makes every later `prepare` on this connection refuse anything but a read.
+ * The table read is the last chance to stop `pragma_optimize` before the query leaves for D1.
+ *
+ * @param action - SQLite action code.
+ * @param first - Table name for a read.
+ * @param second - Column name for a read.
+ * @returns {number} `SQLITE_DENY` for `pragma_optimize`, the usual read policy otherwise.
+ */
+function decideD1(action: number, first: string | null, second: string | null): number {
+  if (action === constants.SQLITE_READ && first?.toLowerCase() === "pragma_optimize") {
+    return constants.SQLITE_DENY;
+  }
+  return decide(action, first, second);
+}
+
+/**
+ * Allows only reads on this connection.
  *
  * @param db - Connection to guard.
+ * @param target - D1 stops at prepare, so even a table named `pragma_optimize` is off limits.
  */
-export function guardReads(db: DatabaseSync): void {
-  db.setAuthorizer(decide);
+export function guardReads(db: DatabaseSync, target: "sqlite" | "d1" = "sqlite"): void {
+  db.setAuthorizer(target === "d1" ? decideD1 : decide);
 }
 
 /** What SQLite says when the authorizer denies an action. */
