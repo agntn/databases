@@ -114,11 +114,11 @@ it("rolls back a failed D1 batch and keeps successful results in order", async (
       left.batch(
         [1, 2, 3].map((id) => left.prepare("UPDATE tracks SET id = id WHERE id = ?", [id])),
       ),
-      right.first("SELECT count(*) AS n FROM tracks"),
-      right.all("SELECT id FROM tracks WHERE id = 0"),
+      right.query("SELECT count(*) AS n FROM tracks"),
+      right.query("SELECT id FROM tracks WHERE id = 0"),
     ]);
-    expect(row).toEqual({ n: 3 });
-    expect(rows).toEqual([]);
+    expect(row.results).toEqual([{ n: 3 }]);
+    expect(rows.results).toEqual([]);
     expect(writes.snapshot()).toEqual({
       calls: 1,
       statements: 3,
@@ -128,12 +128,18 @@ it("rolls back a failed D1 batch and keeps successful results in order", async (
       incomplete: [],
     });
     expect(writes.snapshot().rows_written).toBeGreaterThan(0);
-    expect(reads.snapshot()).toMatchObject({
+    expect(reads.snapshot()).toEqual({
       calls: 2,
       statements: 2,
+      rows_read: Number(row.meta.rows_read) + Number(rows.meta.rows_read),
       rows_written: 0,
+      duration: Number(row.meta.duration) + Number(rows.meta.duration),
       incomplete: [],
     });
+    expect(reads.snapshot().rows_read).toBeGreaterThan(0);
+    expect(await right.first("SELECT count(*) AS n FROM tracks")).toEqual({ n: 3 });
+    expect(await right.all("SELECT id FROM tracks WHERE id = 0")).toEqual([]);
+    expect(reads.snapshot()).toMatchObject({ calls: 4, statements: 4, incomplete: [] });
     const deleted = await app.all<{ id: number }>("DELETE FROM tracks RETURNING id");
     expect(deleted.map(({ id }) => id).sort((a, b) => a - b)).toEqual([1, 2, 3]);
   } finally {
