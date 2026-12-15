@@ -85,6 +85,19 @@ interface Session {
   readonly database: string;
 }
 
+type ImportAction =
+  | { readonly action: "init"; readonly etag: string }
+  | { readonly action: "ingest"; readonly etag: string; readonly filename: string }
+  | { readonly action: "poll"; readonly current_bookmark: string };
+
+interface ImportStatus {
+  readonly upload_url?: string;
+  readonly filename?: string;
+  readonly status?: string;
+  readonly success?: boolean;
+  readonly at_bookmark?: string;
+}
+
 interface ExportStatus {
   readonly status?: string;
   readonly success?: boolean;
@@ -269,6 +282,38 @@ export class D1 extends Provider {
       const budget: CellBudget = { cut: false };
       return (result.results?.rows ?? []).map((row) => row.map((value) => toCell(value, budget)));
     };
+  }
+
+  async importStep(body: ImportAction, signal: AbortSignal): Promise<ImportStatus> {
+    signal.throwIfAborted();
+    const job = await this.#open(signal)
+      .then(async ({ credential, database }) => {
+        try {
+          return await this.#request<ImportStatus | null>(credential, {
+            path: `/d1/database/${database}/import`,
+            body,
+            signal,
+          });
+        } finally {
+          schemas.delete(`${credential.accountId}/${database}`);
+        }
+      })
+      .catch((error: unknown) => {
+        signal.throwIfAborted();
+        const code = error instanceof DatabasesError ? error.code : "connection";
+        throw new DatabasesError(`D1 import request failed (${body.action})`, {
+          code,
+          provider: D1.key,
+        });
+      });
+    signal.throwIfAborted();
+    if (!job || job.success === false || job.status === "error") {
+      throw new DatabasesError("D1 couldn't import the SQL file", {
+        code: "query",
+        provider: D1.key,
+      });
+    }
+    return job;
   }
 
   async pollExport(

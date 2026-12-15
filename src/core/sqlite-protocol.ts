@@ -28,6 +28,11 @@ export type ChildJob =
       readonly file: string;
     }
   | {
+      readonly kind: "import";
+      readonly path: string;
+      readonly file: string;
+    }
+  | {
       readonly kind: "file";
       readonly path: string;
       readonly write: boolean;
@@ -97,13 +102,15 @@ export interface RunOptions {
 const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
 
 /**
- * Node flags for a job. A whole read gets the default heap, since its size is the caller's call.
+ * Whole reads and SQL dumps can exceed the heap budget for a single statement.
  *
  * @param job - The work.
  * @returns {string[]} Flags before the script.
  */
 function nodeFlags(job: ChildJob): string[] {
-  return job.kind === "read" ? ["--no-warnings"] : ["--no-warnings", "--max-old-space-size=512"];
+  return job.kind === "read" || job.kind === "import"
+    ? ["--no-warnings"]
+    : ["--no-warnings", "--max-old-space-size=512"];
 }
 
 /** Reads the child's answer line by line, so a whole read never needs one string for all rows. */

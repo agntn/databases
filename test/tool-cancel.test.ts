@@ -9,6 +9,10 @@ import { readDirect, sqliteFixture } from "./helpers.ts";
 const writes: readonly (readonly [string, (database: string, directory: string) => object])[] = [
   ["databases_execute", (database) => ({ database, sql: "DELETE FROM items" })],
   ["databases_export", (database, directory) => ({ database, file: join(directory, "dump.sql") })],
+  [
+    "databases_import",
+    (database, directory) => ({ database, file: join(directory, "0001_add_notes.sql") }),
+  ],
   ["databases_migrations_create", (_, directory) => ({ title: "add tags", directory })],
   ["databases_migrations_apply", (database, directory) => ({ database, directory })],
 ];

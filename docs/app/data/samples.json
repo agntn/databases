@@ -58,6 +58,11 @@
       "effect": "write"
     },
     {
+      "name": "databases_import",
+      "title": "Import SQL",
+      "effect": "destructive"
+    },
+    {
       "name": "databases_migrations_status",
       "title": "Get Migration Status",
       "effect": "read"

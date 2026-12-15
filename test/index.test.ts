@@ -29,6 +29,7 @@ describe("@agntn/databases", () => {
       "create",
       "createMigration",
       "exportDatabase",
+      "importDatabase",
       "listConnections",
       "listProviders",
       "migrationStatus",
