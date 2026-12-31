@@ -1,3 +1,14 @@
+import { DatabasesError } from "../../core/errors.ts";
+import {
+  alreadyApplied,
+  type AppliedMigration,
+  checkMigration,
+  createMigrationTable,
+  MIGRATION_TABLE,
+  type MigrationScript,
+  recordMigration,
+} from "../../core/migration-table.ts";
+import { quoteIdentifier } from "../../core/provider.ts";
 import type { D1Client, D1Meta } from "./client.ts";
 
 const counters = ["rows_read", "rows_written", "duration"] as const;
@@ -251,4 +262,106 @@ export function createD1<Statement extends D1Statement<Statement>, Result>(
       return results;
     },
   };
+}
+
+export interface ApplyMigrationsOptions {
+  /** A separate history table for this package. */
+  readonly table: string;
+  /** Trusted SQL in application order, as returned by `readMigrations`. */
+  readonly files: readonly Omit<MigrationScript, "appliedAt">[];
+}
+
+interface MigrationClient<Statement> extends Pick<D1Client, "all"> {
+  prepare(sql: string, params?: readonly unknown[]): Statement;
+  batch(statements: readonly Statement[]): Promise<unknown>;
+}
+
+async function history(db: Pick<D1Client, "all">, table: string) {
+  const found = await db.all(
+    "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ? COLLATE NOCASE",
+    [table],
+  );
+  const recorded = new Map<string, string>();
+  if (found.length) {
+    const rows = await db.all<{ name: string; checksum: string }>(
+      `SELECT name, checksum FROM ${quoteIdentifier(table)}`,
+    );
+    for (const { name, checksum } of rows) recorded.set(name, checksum);
+  }
+  return recorded;
+}
+
+async function pendingMigrations(
+  files: ApplyMigrationsOptions["files"],
+  recorded: ReadonlyMap<string, string>,
+) {
+  const names = new Set<string>();
+  const pending: MigrationScript[] = [];
+  const encoder = new TextEncoder();
+  for (const { name, sql, checksum } of files) {
+    const script = { name, sql, checksum, appliedAt: new Date().toISOString() };
+    checkMigration(script);
+    if (names.has(name)) {
+      throw new DatabasesError(`Duplicate migration: ${name}`, { code: "config" });
+    }
+    names.add(name);
+    const applied = alreadyApplied(script, recorded.get(name));
+    const digest = await crypto.subtle.digest("SHA-256", encoder.encode(sql));
+    if (new Uint8Array(digest).toHex() !== checksum) {
+      throw new DatabasesError(`${name} doesn't match its bundled checksum`, { code: "refused" });
+    }
+    if (!applied) pending.push(script);
+  }
+  return pending;
+}
+
+function checkTable(table: string) {
+  if (
+    typeof table !== "string" ||
+    !/^[a-zA-Z_]\w*$/u.test(table) ||
+    table.toLowerCase() === "d1_migrations" ||
+    table.toLowerCase() === MIGRATION_TABLE
+  ) {
+    throw new DatabasesError("Choose a separate migration table, such as reviews_history", {
+      code: "config",
+    });
+  }
+}
+
+/**
+ * Claim the file name before either Worker can run its SQL.
+ *
+ * @param db - A binding client with `batch()`.
+ * @param options - The package's history table and bundled files.
+ * @returns {Promise<object>} Only the migrations this call applied.
+ * @throws {DatabasesError} `config` for a reserved table or duplicate name.
+ * @throws {DatabasesError} `query` for a malformed file, `refused` for a checksum mismatch.
+ */
+export async function applyMigrations<Statement>(
+  db: Readonly<MigrationClient<Statement>>,
+  options: ApplyMigrationsOptions,
+): Promise<{ applied: readonly AppliedMigration[] }> {
+  const { table, files } = options;
+  checkTable(table);
+  const applied: AppliedMigration[] = [];
+  if (!files.length) return { applied };
+  let recorded = await history(db, table);
+  const pending = await pendingMigrations(files, recorded);
+  const quoted = quoteIdentifier(table);
+  const insert = recordMigration("?", quoted);
+  for (const script of pending) {
+    const { name, checksum, appliedAt, sql } = script;
+    if (alreadyApplied(script, recorded.get(name))) continue;
+    const batch: Statement[] = [];
+    if (!recorded.size && !applied.length) batch.push(db.prepare(createMigrationTable(quoted)));
+    batch.push(db.prepare(insert, [name, checksum, appliedAt]), db.prepare(sql));
+    try {
+      await db.batch(batch);
+      applied.push({ name, checksum, appliedAt });
+    } catch (error) {
+      recorded = await history(db, table);
+      if (!alreadyApplied(script, recorded.get(name))) throw error;
+    }
+  }
+  return { applied };
 }
