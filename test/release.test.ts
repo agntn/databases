@@ -37,7 +37,7 @@ function job(name: string): string {
 const testSteps = [...job("test").matchAll(/^\s*- run: (.+)$/gmu)].map((match) => match[1] ?? "");
 
 describe("a release", () => {
-  it.skipIf(!existsSync(join(root, "dist")))("ships the MCP definitions for other hosts", () => {
+  it.skipIf(!existsSync(join(root, "dist")))("ships Agent Skills and MCP definitions", () => {
     const dir = mkdtempSync(join(tmpdir(), "databases-tools-"));
     try {
       const archive = execFileSync("npm", ["pack", root, "--ignore-scripts", "--silent"], {
@@ -45,6 +45,13 @@ describe("a release", () => {
         encoding: "utf8",
       }).trim();
       execFileSync("tar", ["-xzf", archive], { cwd: dir });
+      const packed = join(dir, "package");
+      const { pi } = JSON.parse(readFileSync(join(packed, "package.json"), "utf8")) as {
+        pi: { skills: string[] };
+      };
+      expect(pi.skills).toEqual(["./skills"]);
+      const skill = "skills/databases-query/SKILL.md";
+      expect(readFileSync(join(packed, skill), "utf8")).toBe(read(skill));
       const consumer = join(dir, "package", "consumer.ts");
       symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "dir");
       copyFileSync(join(root, "test/fixtures/tools-consumer.ts"), consumer);
