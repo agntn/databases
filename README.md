@@ -173,6 +173,15 @@ For the AI SDK, install the `ai` peer dependency:
 import { databasesAiTools } from "@agntn/databases/ai";
 ```
 
+Need a query plan? Leave the write tools on the shelf. Install `@agntn/tools` alongside `ai` and pick just the definitions you want. Importing them opens no database and starts no MCP server.
+
+```ts
+import { databasesTools } from "@agntn/databases/tools";
+import { toAiTools } from "@agntn/tools/ai";
+
+const tools = toAiTools(databasesTools.filter((tool) => tool.name === "databases_explain"));
+```
+
 [Agent guide](https://databases.agntn.dev/guide/agents)
 
 ## 🚫 What this does not do

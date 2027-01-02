@@ -1,4 +1,14 @@
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  existsSync,
+  globSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
@@ -27,6 +37,23 @@ function job(name: string): string {
 const testSteps = [...job("test").matchAll(/^\s*- run: (.+)$/gmu)].map((match) => match[1] ?? "");
 
 describe("a release", () => {
+  it("ships the MCP definitions for hosts that register their own tools", () => {
+    const dir = mkdtempSync(join(tmpdir(), "databases-tools-"));
+    try {
+      const archive = execFileSync("npm", ["pack", root, "--ignore-scripts", "--silent"], {
+        cwd: dir,
+        encoding: "utf8",
+      }).trim();
+      execFileSync("tar", ["-xzf", archive], { cwd: dir });
+      const consumer = join(dir, "package", "consumer.ts");
+      symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "dir");
+      copyFileSync(join(root, "test/fixtures/tools-consumer.ts"), consumer);
+      execFileSync(process.execPath, [consumer]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("builds before the tests on the tag", () => {
     expect(testSteps).toContain("pnpm build");
     expect(testSteps.indexOf("pnpm build")).toBeLessThan(testSteps.indexOf("pnpm test"));
