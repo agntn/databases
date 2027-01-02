@@ -15,7 +15,7 @@ const pkg = join(dir, "package");
 const examples = {
   "databases-explain": ["SCAN orders", "SEARCH orders USING INTEGER PRIMARY KEY"],
   "databases-migration-status": ["0001_status.sql  pending", "Checksums unavailable"],
-  "databases-query": ["orders (table)", "SCAN orders", "3 rows, more not read"],
+  "databases-query": ["orders (table)", "3 rows, more not read", "[3]"],
   "databases-schema": ["orders  table", "primary key 1"],
   "databases-sqlite-read": ["9007199254740993 2000", "More receipts after 9007199254741002"],
 };

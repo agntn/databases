@@ -25,7 +25,6 @@ db=./node_modules/.bin/databases
 "$db" schema "$demo/shop.db"
 "$db" schema "$demo/shop.db" orders
 sql="SELECT id FROM orders WHERE status = 'open' ORDER BY id"
-"$db" explain "$demo/shop.db" "$sql"
 "$db" query "$demo/shop.db" "$sql" -n 3
 ```
 

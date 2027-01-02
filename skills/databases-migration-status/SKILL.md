@@ -24,7 +24,7 @@ db=./node_modules/.bin/databases
 ## Read the differences
 
 - All files pending? Check the database and history table first. A missing table gives the same answer.
-- A missing file has a recorded migration but no local SQL file. Check the directory and branch.
+- `missing` means the recorded name has no matching `.sql` file at the top of the selected directory. Check the directory and branch. For nested migrations, check the project with Wrangler or cf instead.
 - A changed file no longer matches its recorded checksum. Find the original before planning another migration.
 
 Report the history and stop. Even an applied migration doesn't prove an index still exists. Check it with `databases_schema_get` using `database` and `table`.
