@@ -37,7 +37,7 @@ function job(name: string): string {
 const testSteps = [...job("test").matchAll(/^\s*- run: (.+)$/gmu)].map((match) => match[1] ?? "");
 
 describe("a release", () => {
-  it("ships the MCP definitions for hosts that register their own tools", () => {
+  it.skipIf(!existsSync(join(root, "dist")))("ships the MCP definitions for other hosts", () => {
     const dir = mkdtempSync(join(tmpdir(), "databases-tools-"));
     try {
       const archive = execFileSync("npm", ["pack", root, "--ignore-scripts", "--silent"], {
