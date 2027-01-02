@@ -60,6 +60,10 @@
     "./sqlite": {
       "types": "./dist/sqlite.d.mts",
       "import": "./dist/sqlite.mjs"
+    },
+    "./tools": {
+      "types": "./dist/tool-definitions.d.mts",
+      "import": "./dist/tool-definitions.mjs"
     }
   },
   "publishConfig": {

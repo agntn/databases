@@ -11,6 +11,7 @@ export default defineBuildConfig({
         "./src/ai.ts",
         "./src/mcp.ts",
         "./src/tools.ts",
+        "./src/tool-definitions.ts",
         "./src/providers/d1/client.ts",
         "./src/providers/d1/binding.ts",
         "./src/providers/d1/http.ts",
